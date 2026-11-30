@@ -542,15 +542,15 @@ export function LeavesPage() {
                     {formatDays(computeDurationDays(form))}
                   </span>
                 </div>
-                {balance && !isHoliday(form.leaveType) && (
+                {balance && (
                   <div className="leave-preview__row leave-preview__row--balance">
                     <span className="leave-preview__label">Solde après demande</span>
                     <span className="leave-preview__value leave-preview__value--balance">
-                      {formatDays(balance.availableDays - computeDurationDays(form))}
+                      {formatDays(balance.availableDays + (requests.find((request) => request.id === editingId && !isHoliday(request.leaveType))?.durationDays ?? 0) - (isHoliday(form.leaveType) ? 0 : computeDurationDays(form)))}
                     </span>
                   </div>
                 )}
-                {balance && isHoliday(form.leaveType) && (
+                {balance && isHoliday(form.leaveType) && !editingId && (
                   <div className="leave-preview__row leave-preview__row--balance leave-preview__row--holiday">
                     <span className="leave-preview__label">Impact sur le solde</span>
                     <span className="leave-preview__value leave-preview__value--balance leave-preview__value--holiday">

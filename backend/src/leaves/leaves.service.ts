@@ -115,18 +115,17 @@ export class LeavesService {
       throw new ConflictException('Impossible de modifier une demande annulée');
     }
 
-    const isHoliday = request.leaveType === LeaveType.HOLIDAY || dto.leaveType === LeaveType.HOLIDAY;
-    const oldDurationDays = request.durationDays;
+    const wasHoliday = request.leaveType === LeaveType.HOLIDAY;
+    const isHoliday = dto.leaveType === LeaveType.HOLIDAY;
 
     const startDurationType = dto.startDurationType ?? LeaveDurationType.FULL_DAY;
     const endDurationType = dto.endDurationType ?? LeaveDurationType.FULL_DAY;
     const newDurationDays = this.computeDurationDays(dto.startDate, dto.endDate, startDurationType, endDurationType);
+    const delta = round2((isHoliday ? 0 : newDurationDays) - (wasHoliday ? 0 : request.durationDays));
 
-    if (!isHoliday) {
+    if (delta > 0) {
       const balance = await this.ensureBalance(userId);
-      const delta = round2(newDurationDays - oldDurationDays);
-
-      if (delta > 0 && balance.availableDays < delta - 1e-9) {
+      if (balance.availableDays < delta - 1e-9) {
         throw new BadRequestException('Solde de congés insuffisant');
       }
     }
@@ -150,24 +149,21 @@ export class LeavesService {
       throw new NotFoundException('Demande de congé introuvable');
     }
 
-    if (!isHoliday) {
-      const delta = round2(newDurationDays - oldDurationDays);
-      if (delta !== 0) {
-        const balance = await this.ensureBalance(userId);
-        balance.consumedDays = round2(balance.consumedDays + delta);
-        balance.availableDays = this.recomputeAvailable(balance);
-        await balance.save();
+    if (delta !== 0) {
+      const balance = await this.ensureBalance(userId);
+      balance.consumedDays = round2(balance.consumedDays + delta);
+      balance.availableDays = this.recomputeAvailable(balance);
+      await balance.save();
 
-        await this.transactionModel.create({
-          userId,
-          type: LeaveTransactionType.LEAVE_TAKEN,
-          amount: -delta,
-          reason: dto.reason ?? request.reason,
-          referenceId: String(request._id),
-          date: this.today(),
-        });
-      }
-    } else {
+      await this.transactionModel.create({
+        userId,
+        type: delta < 0 ? LeaveTransactionType.LEAVE_RELEASED : LeaveTransactionType.LEAVE_TAKEN,
+        amount: -delta,
+        reason: dto.reason ?? request.reason,
+        referenceId: String(request._id),
+        date: this.today(),
+      });
+    } else if (isHoliday) {
       // For holidays, just record a transaction for history tracking
       await this.transactionModel.create({
         userId,

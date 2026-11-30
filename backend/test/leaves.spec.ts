@@ -432,6 +432,34 @@ describe('Leaves — API', () => {
     });
   });
 
+  describe('Conversion entre férié et congé', () => {
+    it('ajuste le solde dans les deux sens, refuse un solde insuffisant et restitue à l’annulation', async () => {
+      const user = await testApp.users.create({ email: 'conversion@example.com', passwordHash: 'hash', firstName: 'Test', lastName: 'Conversion', role: UserRole.EMPLOYEE });
+      const headers = { Authorization: `Bearer ${signToken({ sub: String(user._id), email: user.email, role: user.role })}` };
+      await request(server).post('/api/leaves/balance/init').set(headers).send({ initialDays: 2 }).expect(201);
+      const input = { leaveType: 'PAID', reason: 'Test conversion', startDate: '2026-01-12', endDate: '2026-01-12', startDurationType: 'FULL_DAY', endDurationType: 'FULL_DAY' };
+      const created = await request(server).post('/api/leaves').set(headers).send(input).expect(201);
+      const url = `/api/leaves/${created.body.id}`;
+      await request(server).patch(url).set(headers).send({ ...input, leaveType: 'HOLIDAY' }).expect(200);
+      let balance = await request(server).get('/api/leaves/balance').set(headers).expect(200);
+      expect(balance.body).toMatchObject({ consumedDays: 0, availableDays: 2 });
+      await request(server).patch(url).set(headers).send({ ...input, leaveType: 'UNPAID', endDate: '2026-01-14' }).expect(400);
+      const unchanged = await request(server).get(url).set(headers).expect(200);
+      expect(unchanged.body.leaveType).toBe('HOLIDAY');
+      balance = await request(server).get('/api/leaves/balance').set(headers).expect(200);
+      expect(balance.body).toMatchObject({ consumedDays: 0, availableDays: 2 });
+      await request(server).patch(url).set(headers).send({ ...input, leaveType: 'UNPAID', endDate: '2026-01-13' }).expect(200);
+      balance = await request(server).get('/api/leaves/balance').set(headers).expect(200);
+      expect(balance.body).toMatchObject({ consumedDays: 2, availableDays: 0 });
+      await request(server).delete(url).set(headers).expect(204);
+      balance = await request(server).get('/api/leaves/balance').set(headers).expect(200);
+      expect(balance.body).toMatchObject({ consumedDays: 0, availableDays: 2 });
+      const transactions = testApp.leaves.transactions.filter(item => item.userId === String(user._id));
+      expect(transactions.filter(item => item.type === LeaveTransactionType.LEAVE_RELEASED).map(item => item.amount)).toEqual([1, 2]);
+      expect(transactions.filter(item => item.type === LeaveTransactionType.LEAVE_TAKEN).map(item => item.amount)).toEqual([-1, -2]);
+    });
+  });
+
   describe('Sécurité', () => {
     it('exige un token sur toutes les routes', async () => {
       await request(server).get('/api/leaves').expect(401);
