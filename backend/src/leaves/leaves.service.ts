@@ -280,8 +280,7 @@ export class LeavesService {
     const requests = await this.findAll(userId);
     const currentMonth = this.currentMonth();
 
-    // Chaque mois affiché acquiert 2,08 jours ; la base est ajustée en fin de calcul
-    // pour que le solde final reste exactement celui de « Jours disponibles ».
+    // Le premier report affiche le solde initial, puis chaque mois acquiert 2,08 jours.
     let startMonth = this.shiftMonth(currentMonth, -1);
     for (const request of requests) {
       const month = String(request.startDate).slice(0, 7);
@@ -378,7 +377,7 @@ export class LeavesService {
       allocated = round2(allocated + row.takenDays);
     }
 
-    let runningBalance = 0;
+    let runningBalance = round2(balance.initialBalance);
     for (const row of months) {
       row.openingBalance = runningBalance;
       row.closingBalance = round2(
@@ -389,27 +388,6 @@ export class LeavesService {
           row.releasedDays,
       );
       runningBalance = row.closingBalance;
-    }
-
-    // La base du premier mois absorbe l'écart pour rester calée sur « Jours disponibles ».
-    if (months.length > 0) {
-      const last = months[months.length - 1];
-      const delta = round2(balance.availableDays - last.closingBalance);
-      if (Math.abs(delta) >= 0.005) {
-        months[0].adjustments = round2(months[0].adjustments + delta);
-        runningBalance = 0;
-        for (const row of months) {
-          row.openingBalance = runningBalance;
-          row.closingBalance = round2(
-            runningBalance +
-              row.adjustments +
-              row.accruedDays -
-              row.takenDays +
-              row.releasedDays,
-          );
-          runningBalance = row.closingBalance;
-        }
-      }
     }
 
     return {

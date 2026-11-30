@@ -82,8 +82,8 @@ it('restitue le solde et les congés mois par mois', async () => {
   expect(history.currentMonth).toBe(month);
   expect(history).toMatchObject({ initialBalance: 2, consumedDays: 1, availableDays: 3.08 });
   expect(previous).toMatchObject({
-    openingBalance: 0,
-    closingBalance: 2,
+    openingBalance: 2,
+    closingBalance: 2 + LEAVE_MONTHLY_ACCRUAL,
     takenDays: 0,
     accruedDays: LEAVE_MONTHLY_ACCRUAL,
   });
@@ -92,8 +92,8 @@ it('restitue le solde et les congés mois par mois', async () => {
   expect(last.takenDays).toBe(1);
   expect(last.leaveDays).toBe(1);
   expect(last.requestCount).toBe(1);
-  expect(last.closingBalance).toBeCloseTo(2 + LEAVE_MONTHLY_ACCRUAL - 1);
-  expect(last.closingBalance).toBeCloseTo(fake.balanceDoc(userId)!.availableDays);
+  expect(last.closingBalance).toBeCloseTo(2 + LEAVE_MONTHLY_ACCRUAL * 2 - 1);
+  expect(history.months[0].openingBalance).toBe(history.initialBalance);
   expect(history.months.map((item) => item.month)).toEqual(
     [...history.months.map((item) => item.month)].sort(),
   );
