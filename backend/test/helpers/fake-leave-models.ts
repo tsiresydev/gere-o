@@ -50,6 +50,10 @@ export interface FakeLeaveSelection extends PromiseLike<LeaveRequestRecord[]> {
   sort(order: Record<string, 1 | -1>): FakeLeaveSelection;
 }
 
+export interface FakeLeaveTransactionSelection extends PromiseLike<LeaveTransactionRecord[]> {
+  sort(order: Record<string, 1 | -1>): FakeLeaveTransactionSelection;
+}
+
 export interface FakeLeavesModels {
   balances: LeaveBalanceRecord[];
   requests: LeaveRequestRecord[];
@@ -63,6 +67,7 @@ export interface FakeLeavesModels {
   findOneRequest(query: Query): Promise<FakeLeaveDoc<LeaveRequestRecord> | null>;
   updateRequest(id: string, patch: Record<string, unknown>): Promise<FakeLeaveDoc<LeaveRequestRecord> | null>;
   createTransaction(input: Record<string, unknown>): Promise<FakeLeaveDoc<LeaveTransactionRecord>>;
+  findTransactions(query: Query): FakeLeaveTransactionSelection;
 }
 
 const asRecord = (value: object): Record<string, unknown> =>
@@ -213,6 +218,34 @@ export function createFakeLeavesModels(): FakeLeavesModels {
     return withSave(record);
   };
 
+  const transactionSelection = (
+    rows: LeaveTransactionRecord[],
+  ): FakeLeaveTransactionSelection => ({
+    sort: (order: Record<string, 1 | -1>) => {
+      const [field, direction] = Object.entries(order)[0] ?? ['date', 1];
+      const factor = direction === -1 ? -1 : 1;
+      return transactionSelection(
+        [...rows].sort((a, b) => {
+          const left = String(asRecord(a)[field] ?? '');
+          const right = String(asRecord(b)[field] ?? '');
+          return left < right ? -factor : left > right ? factor : 0;
+        }),
+      );
+    },
+    then: <TResult1 = LeaveTransactionRecord[], TResult2 = never>(
+      onfulfilled?:
+        | ((value: LeaveTransactionRecord[]) => TResult1 | PromiseLike<TResult1>)
+        | null,
+      onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
+    ): PromiseLike<TResult1 | TResult2> =>
+      Promise.resolve(rows).then(onfulfilled, onrejected),
+  });
+
+  const findTransactions = (query: Query): FakeLeaveTransactionSelection =>
+    transactionSelection(
+      [...transactions].filter((item) => matches(item, query)),
+    );
+
   return {
     balances,
     requests,
@@ -227,5 +260,6 @@ export function createFakeLeavesModels(): FakeLeavesModels {
     findOneRequest,
     updateRequest,
     createTransaction,
+    findTransactions,
   };
 }

@@ -23,3 +23,5 @@ export type User = { id: string; firstName: string; lastName: string; email: str
 export type Dashboard = { today: { workedMinutes: number; expectedMinutes: number; recorded: boolean }; week: { workedMinutes: number; expectedMinutes: number; balanceMinutes: number; recordedDays: number }; leaves: { availableDays: number; pendingDays: number }; trends: { daily: { date: string; workedMinutes: number }[] } };
 export type WorkDay = { id: string; date: string; entryTime?: string; breakStart?: string; breakEnd?: string; exitTime?: string; workedMinutes: number; status?: 'INCOMPLETE' | 'COMPLETED' };
 export type Leave = { id: string; leaveType: string; reason: string; startDate: string; endDate: string; durationDays: number; status: string; validated: boolean; durationType?: string; startDurationType?: string; endDurationType?: string };
+export type LeaveMonthBalance = { month: string; openingBalance: number; accruedDays: number; takenDays: number; releasedDays: number; adjustments: number; leaveDays: number; holidayDays: number; requestCount: number; closingBalance: number };
+export type LeaveBalanceHistory = { currentMonth: string; months: LeaveMonthBalance[] };

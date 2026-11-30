@@ -6,6 +6,7 @@ import { leavesService } from '../services/leaves.service';
 import type {
   CreateLeaveInput,
   LeaveBalance,
+  LeaveBalanceHistory,
   LeaveRequest,
   InitializeBalanceInput,
   UpdateLeaveInput,
@@ -44,6 +45,8 @@ export function LeavesPage() {
   useAuth();
 
   const [balance, setBalance] = useState<LeaveBalance | null>(null);
+  const [history, setHistory] = useState<LeaveBalanceHistory | null>(null);
+  const [historyMonth, setHistoryMonth] = useState<string>('');
   const [requests, setRequests] = useState<LeaveRequest[]>([]);
   const [form, setForm] = useState<LeaveForm>(EMPTY_FORM);
   const [loading, setLoading] = useState(true);
@@ -69,11 +72,16 @@ export function LeavesPage() {
   const [filterReason, setFilterReason] = useState<string>('');
 
   const refresh = useCallback(async () => {
-    const [balanceData, list] = await Promise.all([
-      leavesService.balance(),
+    // `balance()` et `balanceHistory()` peuvent tous deux accréditer le mois courant :
+    // on appelle d'abord `balance()`, puis on lit l'historique.
+    const balanceData = await leavesService.balance();
+    const [historyData, list] = await Promise.all([
+      leavesService.balanceHistory(),
       leavesService.list(),
     ]);
     setBalance(balanceData);
+    setHistory(historyData);
+    setHistoryMonth(historyData.currentMonth);
     setRequests(list);
     setCurrentPage(1);
     setEditingId(null);
@@ -97,32 +105,58 @@ export function LeavesPage() {
 
   const totalPages = useMemo(() => Math.ceil(filteredRequests.length / ITEMS_PER_PAGE), [filteredRequests.length]);
 
+  const historyIndex = history?.months.findIndex((item) => item.month === historyMonth) ?? -1;
+  const selectedMonth = historyIndex >= 0 && history ? history.months[historyIndex] : null;
+  const monthLabel = (month: string): string => {
+    const formatted = new Intl.DateTimeFormat('fr-FR', {
+      month: 'long',
+      year: 'numeric',
+    }).format(new Date(`${month}-01T00:00:00Z`));
+    return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+  };
+  const monthRequests = useMemo(
+    () =>
+      selectedMonth
+        ? requests.filter(
+            (request) =>
+              request.startDate.slice(0, 7) <= selectedMonth.month &&
+              request.endDate.slice(0, 7) >= selectedMonth.month &&
+              request.status !== 'CANCELLED' &&
+              request.status !== 'REJECTED',
+          )
+        : [],
+    [requests, selectedMonth],
+  );
+
   useEffect(() => {
     let cancelled = false;
 
-    Promise.all([
-      leavesService.balance(),
-      leavesService.list(),
-    ])
-      .then(([balanceData, list]) => {
+    void (async () => {
+      try {
+        const balanceData = await leavesService.balance();
+        const [historyData, list] = await Promise.all([
+          leavesService.balanceHistory(),
+          leavesService.list(),
+        ]);
         if (cancelled) {
           return;
         }
         setBalance(balanceData);
+        setHistory(historyData);
+        setHistoryMonth(historyData.currentMonth);
         setRequests(list);
-      })
-      .catch((err: unknown) => {
+      } catch (err: unknown) {
         if (!cancelled) {
           setError(
             err instanceof ApiError ? err.message : 'Impossible de charger les congés.',
           );
         }
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) {
           setLoading(false);
         }
-      });
+      }
+    })();
 
     return () => {
       cancelled = true;
@@ -406,6 +440,94 @@ export function LeavesPage() {
               <span>Solde à zéro — cliquez sur "Initialiser / Modifier" pour définir votre solde</span>
             </div>
           )}
+        </section>
+      )}
+
+      {selectedMonth && history && (
+        <section className="card balance-history" aria-labelledby="balance-history-title">
+          <div className="balance-history__head">
+            <div>
+              <h2 id="balance-history-title" className="card__title">Suivi mois par mois</h2>
+              <p className="balance-history__subtitle">Solde, acquisitions et congés de chaque mois</p>
+            </div>
+            <div className="balance-history__nav" aria-label="Navigation entre les mois">
+              <button
+                type="button"
+                className="button button--ghost button--small balance-history__nav-button"
+                onClick={() => setHistoryMonth(history.months[historyIndex - 1].month)}
+                disabled={historyIndex <= 0}
+                aria-label="Mois précédent"
+              >
+                ‹ <span className="balance-history__nav-text">Précédent</span>
+              </button>
+              <span className="balance-history__month" aria-live="polite">
+                {monthLabel(selectedMonth.month)}
+              </span>
+              <button
+                type="button"
+                className="button button--ghost button--small balance-history__nav-button"
+                onClick={() => setHistoryMonth(history.months[historyIndex + 1].month)}
+                disabled={historyIndex >= history.months.length - 1}
+                aria-label="Mois suivant"
+              >
+                <span className="balance-history__nav-text">Suivant</span> ›
+              </button>
+            </div>
+          </div>
+
+          <div className="balance-history__stats">
+            <div className="balance-history__stat balance-history__stat--primary">
+              <span className="balance-history__stat-label">Solde fin de mois</span>
+              <span className="balance-history__stat-value">{formatDays(selectedMonth.closingBalance)}</span>
+            </div>
+            <div className="balance-history__stat">
+              <span className="balance-history__stat-label">Acquis ce mois</span>
+              <span className="balance-history__stat-value">{formatDays(selectedMonth.accruedDays)}</span>
+            </div>
+            <div className="balance-history__stat">
+              <span className="balance-history__stat-label">Pris ce mois</span>
+              <span className="balance-history__stat-value">{formatDays(selectedMonth.takenDays)}</span>
+            </div>
+          </div>
+
+          <dl className="balance-history__details">
+            <div>
+              <dt>Solde au début</dt>
+              <dd>{formatDays(selectedMonth.openingBalance)}</dd>
+            </div>
+            <div>
+              <dt>Congés de la période</dt>
+              <dd>{formatDays(selectedMonth.leaveDays)}</dd>
+            </div>
+            <div>
+              <dt>Jours fériés</dt>
+              <dd>{formatDays(selectedMonth.holidayDays)}</dd>
+            </div>
+            <div>
+              <dt>Demandes</dt>
+              <dd>{selectedMonth.requestCount}</dd>
+            </div>
+          </dl>
+
+          <div className="balance-history__requests">
+            <h3 className="balance-history__requests-title">Congés de ce mois</h3>
+            {monthRequests.length === 0 ? (
+              <p className="empty-state">Aucun congé sur cette période.</p>
+            ) : (
+              <ul className="balance-history__list">
+                {monthRequests.map((request) => (
+                  <li key={request.id} className="balance-history__item">
+                    <span className="balance-history__item-dates">
+                      {formatDateFr(request.startDate)} → {formatDateFr(request.endDate)}
+                    </span>
+                    <span className="balance-history__item-reason">{request.reason}</span>
+                    <span className="balance-history__item-days">{formatDays(request.durationDays)}</span>
+                    <span className="balance-history__type">{LEAVE_TYPE_LABELS[request.leaveType]}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </section>
       )}
 

@@ -17,6 +17,10 @@ import {
 import { CreateLeaveRequestDto } from './dto/create-leave-request.dto';
 import { UpdateLeaveRequestDto } from './dto/update-leave-request.dto';
 import {
+  LeaveBalanceHistoryDto,
+  LeaveMonthBalanceDto,
+} from './dto/leave-response.dto';
+import {
   LeaveBalance,
   LeaveBalanceDocument,
 } from './entities/leave-balance.schema';
@@ -271,6 +275,112 @@ export class LeavesService {
     return await this.ensureBalance(userId);
   }
 
+  async balanceHistory(userId: string): Promise<LeaveBalanceHistoryDto> {
+    await this.ensureBalance(userId);
+
+    const [transactions, requests] = await Promise.all([
+      this.transactionModel.find({ userId }).sort({ date: 1, createdAt: 1 }),
+      this.findAll(userId),
+    ]);
+
+    const byMonth = new Map<string, LeaveMonthBalanceDto>();
+    const monthRow = (month: string): LeaveMonthBalanceDto => {
+      const existing = byMonth.get(month);
+      if (existing) {
+        return existing;
+      }
+      const created: LeaveMonthBalanceDto = {
+        month,
+        openingBalance: 0,
+        accruedDays: 0,
+        takenDays: 0,
+        releasedDays: 0,
+        adjustments: 0,
+        leaveDays: 0,
+        holidayDays: 0,
+        requestCount: 0,
+        closingBalance: 0,
+      };
+      byMonth.set(month, created);
+      return created;
+    };
+
+    for (const transaction of transactions) {
+      const month = String(transaction.date).slice(0, 7);
+      if (!/^\d{4}-\d{2}$/.test(month)) {
+        continue;
+      }
+      const row = monthRow(month);
+      const amount = Number(transaction.amount) || 0;
+
+      if (transaction.type === LeaveTransactionType.ACCRUAL) {
+        row.accruedDays = round2(row.accruedDays + amount);
+      } else if (transaction.type === LeaveTransactionType.LEAVE_TAKEN) {
+        row.takenDays = round2(row.takenDays + Math.max(0, -amount));
+      } else if (transaction.type === LeaveTransactionType.LEAVE_RELEASED) {
+        row.releasedDays = round2(row.releasedDays + amount);
+      } else if (transaction.type === LeaveTransactionType.INIT) {
+        row.adjustments = round2(row.adjustments + amount);
+      }
+    }
+
+    for (const request of requests) {
+      if (
+        request.status === LeaveStatus.CANCELLED ||
+        request.status === LeaveStatus.REJECTED
+      ) {
+        continue;
+      }
+      const startMonth = String(request.startDate).slice(0, 7);
+      const endMonth = String(request.endDate).slice(0, 7);
+      if (!/^\d{4}-\d{2}$/.test(startMonth) || !/^\d{4}-\d{2}$/.test(endMonth)) {
+        continue;
+      }
+
+      let month = startMonth;
+      while (month <= endMonth) {
+        const days = this.daysForMonth(request, month);
+        if (days > 0) {
+          const row = monthRow(month);
+          row.leaveDays = round2(row.leaveDays + days);
+          if (request.leaveType === LeaveType.HOLIDAY) {
+            row.holidayDays = round2(row.holidayDays + days);
+          }
+          row.requestCount += 1;
+        }
+        month = this.nextMonth(month);
+      }
+    }
+
+    const currentMonth = this.currentMonth();
+    let startMonth = currentMonth;
+    for (const month of byMonth.keys()) {
+      if (month < startMonth) {
+        startMonth = month;
+      }
+    }
+
+    const months: LeaveMonthBalanceDto[] = [];
+    let runningBalance = 0;
+    let cursor = startMonth;
+    while (cursor <= currentMonth) {
+      const row = monthRow(cursor);
+      row.openingBalance = runningBalance;
+      row.closingBalance = round2(
+        runningBalance +
+          row.adjustments +
+          row.accruedDays -
+          row.takenDays +
+          row.releasedDays,
+      );
+      runningBalance = row.closingBalance;
+      months.push(row);
+      cursor = this.nextMonth(cursor);
+    }
+
+    return { currentMonth, months };
+  }
+
   async initialize(userId: string, initialDays: number): Promise<LeaveBalanceDocument> {
     const existing = await this.balanceModel.findOne({ userId });
     if (existing) {
@@ -506,6 +616,64 @@ export class LeavesService {
     }
 
     return request;
+  }
+
+  private daysForMonth(request: LeaveRequestDocument, month: string): number {
+    const periodStart = String(request.startDate).slice(0, 10);
+    const periodEnd = String(request.endDate).slice(0, 10);
+    const monthStart = `${month}-01`;
+    const monthEnd = `${month}-${String(this.lastDayOfMonth(month)).padStart(2, '0')}`;
+    const from = periodStart > monthStart ? periodStart : monthStart;
+    const to = periodEnd < monthEnd ? periodEnd : monthEnd;
+
+    if (from > to) {
+      return 0;
+    }
+
+    const startHalf = this.isHalfDay(request.startDurationType ?? request.durationType);
+    const endHalf = this.isHalfDay(request.endDurationType);
+
+    if (periodStart === periodEnd) {
+      if (startHalf || endHalf) {
+        return 0.5;
+      }
+      return this.getDayOfWeek(periodStart) === 0 || this.getDayOfWeek(periodStart) === 6 ? 0 : 1;
+    }
+
+    let days = this.countBusinessDaysInclusive(from, to);
+    if (from === periodStart && startHalf && this.getDayOfWeek(from) !== 0 && this.getDayOfWeek(from) !== 6) {
+      days = round2(days - 0.5);
+    }
+    if (to === periodEnd && endHalf && this.getDayOfWeek(to) !== 0 && this.getDayOfWeek(to) !== 6) {
+      days = round2(days - 0.5);
+    }
+    return Math.max(0, round2(days));
+  }
+
+  private countBusinessDaysInclusive(start: string, end: string): number {
+    let count = 0;
+    const current = new Date(`${start}T00:00:00.000Z`);
+    const last = new Date(`${end}T00:00:00.000Z`);
+    while (current <= last) {
+      const day = current.getUTCDay();
+      if (day !== 0 && day !== 6) {
+        count++;
+      }
+      current.setUTCDate(current.getUTCDate() + 1);
+    }
+    return count;
+  }
+
+  private lastDayOfMonth(month: string): number {
+    const [year, monthNumber] = month.split('-').map(Number);
+    return new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+  }
+
+  private isHalfDay(duration?: LeaveDurationType): boolean {
+    return (
+      duration === LeaveDurationType.HALF_DAY_MORNING ||
+      duration === LeaveDurationType.HALF_DAY_AFTERNOON
+    );
   }
 
   private currentMonth(): string {

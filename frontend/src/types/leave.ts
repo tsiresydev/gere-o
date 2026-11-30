@@ -54,6 +54,24 @@ export interface UpdateLeaveInput {
   endDurationType?: LeaveDurationType;
 }
 
+export interface LeaveMonthBalance {
+  month: string;
+  openingBalance: number;
+  accruedDays: number;
+  takenDays: number;
+  releasedDays: number;
+  adjustments: number;
+  leaveDays: number;
+  holidayDays: number;
+  requestCount: number;
+  closingBalance: number;
+}
+
+export interface LeaveBalanceHistory {
+  currentMonth: string;
+  months: LeaveMonthBalance[];
+}
+
 export interface InitializeBalanceInput {
   userId?: string;
   initialDays: number;

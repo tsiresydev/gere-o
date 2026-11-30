@@ -62,6 +62,7 @@ export async function createTestApp(): Promise<TestApp> {
     .overrideProvider(getModelToken(LeaveTransaction.name))
     .useValue({
       create: leaves.createTransaction,
+      find: leaves.findTransactions,
     })
     .compile();
 

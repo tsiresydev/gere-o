@@ -52,6 +52,24 @@ export class LeaveRequestResponseDto {
   }
 }
 
+export class LeaveMonthBalanceDto {
+  month!: string;
+  openingBalance!: number;
+  accruedDays!: number;
+  takenDays!: number;
+  releasedDays!: number;
+  adjustments!: number;
+  leaveDays!: number;
+  holidayDays!: number;
+  requestCount!: number;
+  closingBalance!: number;
+}
+
+export class LeaveBalanceHistoryDto {
+  currentMonth!: string;
+  months!: LeaveMonthBalanceDto[];
+}
+
 export class LeaveBalanceResponseDto {
   userId!: string;
   initialBalance!: number;

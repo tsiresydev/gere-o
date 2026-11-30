@@ -2,6 +2,7 @@ import { api } from './api';
 import type {
   CreateLeaveInput,
   LeaveBalance,
+  LeaveBalanceHistory,
   LeaveRequest,
   InitializeBalanceInput,
   UpdateLeaveInput,
@@ -18,6 +19,10 @@ export const leavesService = {
 
   balance(): Promise<LeaveBalance> {
     return api<LeaveBalance>('/leaves/balance');
+  },
+
+  balanceHistory(): Promise<LeaveBalanceHistory> {
+    return api<LeaveBalanceHistory>('/leaves/balance/history');
   },
 
   create(input: CreateLeaveInput): Promise<LeaveRequest> {

@@ -4,7 +4,9 @@ import { AuthUser } from '../common/interfaces/auth-user.interface';
 import { CreateLeaveRequestDto } from './dto/create-leave-request.dto';
 import { UpdateLeaveRequestDto } from './dto/update-leave-request.dto';
 import { InitializeBalanceDto } from './dto/initialize-balance.dto';
-import { LeaveBalanceResponseDto,
+import {
+  LeaveBalanceHistoryDto,
+  LeaveBalanceResponseDto,
   LeaveRequestResponseDto,
 } from './dto/leave-response.dto';
 import { LeavesService } from './leaves.service';
@@ -50,6 +52,13 @@ export class LeavesController {
   async balance(@CurrentUser() user: AuthUser): Promise<LeaveBalanceResponseDto> {
     const balance = await this.leavesService.balance(user.id);
     return LeaveBalanceResponseDto.from(balance);
+  }
+
+  @Get('balance/history')
+  async balanceHistory(
+    @CurrentUser() user: AuthUser,
+  ): Promise<LeaveBalanceHistoryDto> {
+    return this.leavesService.balanceHistory(user.id);
   }
 
   @Post('balance/init')
