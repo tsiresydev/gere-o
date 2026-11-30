@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { UserRole } from '../src/common/enums/user-role.enum';
 import { CashLedgerService } from '../src/contributions/cash-ledger.service';
@@ -57,6 +58,11 @@ describe('Validation groupée des cotisations', () => {
     expect(logs.docs).toHaveLength(1);
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(mail.sendMail).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuse un identifiant de notification invalide sans erreur serveur', async () => {
+    await expect(notifications.retry('undefined')).rejects.toThrow(BadRequestException);
+    expect(mail.sendMail).not.toHaveBeenCalled();
   });
 
   it('permet une relance manuelle après cinq échecs SMTP', async () => {

@@ -94,7 +94,8 @@ export interface ExpenseCategory {
 }
 
 export interface NotificationLog {
-  id: string;
+  id?: string;
+  _id?: string;
   eventType: 'CONTRIBUTION_DECLAREE' | 'DEPENSE_ENREGISTREE' | 'RAPPEL_COTISATION';
   referenceId: string;
   recipients: { to: string[]; cc: string[] };

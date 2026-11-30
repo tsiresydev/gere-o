@@ -219,6 +219,9 @@ export class NotificationsService implements OnModuleInit {
   }
 
   async retry(id: string): Promise<{ sent: boolean; skipped?: string }> {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Identifiant de notification invalide');
+    }
     const log = await this.model.findById(id).exec();
     if (!log) throw new NotFoundException('Notification introuvable');
     if (log.eventType === NotificationEvent.RAPPEL_COTISATION) {

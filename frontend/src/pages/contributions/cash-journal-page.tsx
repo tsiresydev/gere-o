@@ -167,16 +167,17 @@ export function CashJournalPage() {
             <table className="data-table finance-table">
               <thead><tr><th>Date</th><th>Événement</th><th>Objet</th><th>Tentatives</th><th>Statut</th><th>Action</th></tr></thead>
               <tbody>
-                {notifications.map((log) => (
-                  <tr key={log.id}>
+                {notifications.map((log) => {
+                  const notificationId = log.id ?? log._id ?? '';
+                  return <tr key={notificationId}>
                     <td>{log.createdAt?.slice(0, 10)}</td>
-                    <td>{log.eventType === 'CONTRIBUTION_DECLAREE' ? 'Déclaration' : log.eventType === 'RAPPEL_COTISATION' ? 'Rappel de cotisation' : 'Dépense'}</td>
+                    <td>{log.eventType === 'CONTRIBUTION_DECLAREE' ? 'Validation de cotisation' : log.eventType === 'RAPPEL_COTISATION' ? 'Rappel de cotisation' : 'Dépense'}</td>
                     <td>{log.subject}</td>
                     <td>{log.attempts}</td>
                     <td><span className={`finance-status ${log.status === 'SENT' ? 'finance-status--valide' : log.status === 'FAILED' ? 'finance-status--refuse' : 'finance-status--attente'}`}>{log.status}</span></td>
-                    <td>{log.status !== 'SENT' && log.eventType !== 'RAPPEL_COTISATION' && <button type="button" className="button button--ghost button--small" onClick={() => retry(log.id)}>Réessayer</button>}</td>
-                  </tr>
-                ))}
+                    <td>{notificationId && log.status !== 'SENT' && log.eventType !== 'RAPPEL_COTISATION' && <button type="button" className="button button--ghost button--small" onClick={() => retry(notificationId)}>Réessayer</button>}</td>
+                  </tr>;
+                })}
               </tbody>
             </table>
           </div>
