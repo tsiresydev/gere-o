@@ -24,4 +24,4 @@ export type Dashboard = { today: { workedMinutes: number; expectedMinutes: numbe
 export type WorkDay = { id: string; date: string; entryTime?: string; breakStart?: string; breakEnd?: string; exitTime?: string; workedMinutes: number; status?: 'INCOMPLETE' | 'COMPLETED' };
 export type Leave = { id: string; leaveType: string; reason: string; startDate: string; endDate: string; durationDays: number; status: string; validated: boolean; durationType?: string; startDurationType?: string; endDurationType?: string };
 export type LeaveMonthBalance = { month: string; openingBalance: number; accruedDays: number; takenDays: number; releasedDays: number; adjustments: number; leaveDays: number; holidayDays: number; requestCount: number; closingBalance: number };
-export type LeaveBalanceHistory = { currentMonth: string; months: LeaveMonthBalance[] };
+export type LeaveBalanceHistory = { currentMonth: string; initialBalance: number; accruedDays: number; consumedDays: number; availableDays: number; months: LeaveMonthBalance[] };

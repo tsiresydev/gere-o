@@ -67,6 +67,10 @@ export class LeaveMonthBalanceDto {
 
 export class LeaveBalanceHistoryDto {
   currentMonth!: string;
+  initialBalance!: number;
+  accruedDays!: number;
+  consumedDays!: number;
+  availableDays!: number;
   months!: LeaveMonthBalanceDto[];
 }
 

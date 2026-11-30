@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { Alert } from './AppAlert';
 import { api, ApiError, Leave, LeaveBalanceHistory } from './api';
 
-type Props = { token: string; leaves: Leave[]; revision: number };
+type Props = { token: string; leaves: Leave[]; revision: number; onChanged: () => void };
 
 const days = (value: number): string =>
   `${(Math.round(value * 100) / 100).toLocaleString('fr-FR')} j`;
@@ -26,11 +27,15 @@ const dateFr = (date: string): string => {
 const typeLabel = (type: string): string =>
   ({ PAID: 'Payé', UNPAID: 'Non payé', HOLIDAY: 'Férié' } as Record<string, string>)[type] ?? type;
 
-export function LeaveHistory({ token, leaves, revision }: Props) {
+export function LeaveHistory({ token, leaves, revision, onChanged }: Props) {
   const [history, setHistory] = useState<LeaveBalanceHistory | null>(null);
   const [month, setMonth] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [initial, setInitial] = useState('');
+  const [saving, setSaving] = useState(false);
+  const operation = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -41,6 +46,7 @@ export function LeaveHistory({ token, leaves, revision }: Props) {
         if (cancelled) return;
         setHistory(data);
         setMonth(data.currentMonth);
+        setInitial(String(data.initialBalance));
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -70,10 +76,96 @@ export function LeaveHistory({ token, leaves, revision }: Props) {
       )
     : [];
 
+  function openEditor() {
+    setError('');
+    setInitial(String(history?.initialBalance ?? 0));
+    setEditing(true);
+  }
+
+  function confirmInitial() {
+    const value = initial.trim().replace(',', '.');
+    if (!/^\d+(\.\d{1,2})?$/.test(value) || !Number.isFinite(Number(value))) {
+      setError('Indiquez un nombre positif ou nul, avec deux décimales maximum.');
+      return;
+    }
+    Alert.alert(
+      'Modifier le solde initial ?',
+      `Le solde initial passera de ${days(history?.initialBalance ?? 0)} à ${days(Number(value))}. L’historique sera recalculé.`,
+      [
+        { text: 'Retour', style: 'cancel' },
+        { text: 'Confirmer', onPress: () => void saveInitial(Number(value)) },
+      ],
+    );
+  }
+
+  async function saveInitial(value: number) {
+    if (operation.current) return;
+    operation.current = true;
+    setSaving(true);
+    setError('');
+    try {
+      await api('/leaves/balance/init', token, {
+        method: 'POST',
+        body: JSON.stringify({ initialDays: value }),
+      });
+      setEditing(false);
+      onChanged();
+      Alert.alert('Solde mis à jour', 'Le solde initial a été enregistré et le suivi recalculé.');
+    } catch (err: unknown) {
+      if (!(err instanceof ApiError) || err.status >= 500) {
+        setEditing(false);
+        onChanged();
+        Alert.alert('Résultat non confirmé', 'Vérifiez le solde affiché avant de réessayer.');
+      } else {
+        setError(err.message);
+      }
+    } finally {
+      operation.current = false;
+      setSaving(false);
+    }
+  }
+
   return (
     <View style={styles.card}>
       <Text style={styles.title}>Suivi mois par mois</Text>
-      <Text style={styles.subtitle}>Basé sur « Mon solde » — report du mois précédent</Text>
+      <Text style={styles.subtitle}>Basé sur votre solde — chaque mois affiche le report du précédent.</Text>
+
+      {history && (
+        <Pressable
+          accessibilityRole="button"
+          disabled={saving}
+          onPress={openEditor}
+          style={[styles.actionButton, saving && { opacity: 0.6 }]}
+        >
+          <Ionicons name="settings-outline" size={16} color="#7040d8" />
+          <Text style={styles.actionText}>
+            {saving ? 'Initialisation…' : 'Initialiser / Modifier'}
+          </Text>
+        </Pressable>
+      )}
+
+      {editing && (
+        <View style={styles.editor}>
+          <Text style={styles.editorLabel}>Solde initial en jours</Text>
+          <TextInput
+            accessibilityLabel="Solde initial en jours"
+            value={initial}
+            onChangeText={setInitial}
+            keyboardType="decimal-pad"
+            style={styles.input}
+            editable={!saving}
+          />
+          <Text style={styles.editorHint}>Le solde actuel sera recalculé à partir de cette valeur.</Text>
+          <View style={styles.editorActions}>
+            <Pressable accessibilityRole="button" onPress={() => setEditing(false)} style={styles.editorButtonSecondary}>
+              <Text style={styles.editorTextSecondary}>Annuler</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" disabled={saving} onPress={confirmInitial} style={[styles.editorButton, saving && { opacity: 0.6 }]}>
+              <Text style={styles.editorText}>Vérifier la modification</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
 
       {loading && !history && <ActivityIndicator color="#7040d8" style={styles.loader} />}
       {!!error && <Text style={styles.error}>{error}</Text>}
@@ -179,7 +271,54 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   title: { color: '#242a3d', fontSize: 17, fontWeight: '700' },
-  subtitle: { color: '#8792a4', fontSize: 12, marginTop: 4, marginBottom: 14 },
+  subtitle: { color: '#8792a4', fontSize: 12, lineHeight: 17, marginTop: 4, marginBottom: 12 },
+  actionButton: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#eee9fa',
+    borderRadius: 12,
+    marginBottom: 14,
+  },
+  actionText: { color: '#7040d8', fontSize: 13, fontWeight: '700' },
+  editor: {
+    backgroundColor: '#f7f8fc',
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 14,
+  },
+  editorLabel: { color: '#444d60', fontSize: 12, fontWeight: '700', marginBottom: 8 },
+  input: {
+    minHeight: 48,
+    borderWidth: 1,
+    borderColor: '#e8eaf1',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    color: '#252b3e',
+    backgroundColor: '#fff',
+  },
+  editorHint: { color: '#8993a4', fontSize: 11, lineHeight: 16, marginTop: 8 },
+  editorActions: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  editorButton: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 12,
+    backgroundColor: '#7545d8',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editorButtonSecondary: {
+    minHeight: 44,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    backgroundColor: '#eee9fa',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editorText: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  editorTextSecondary: { color: '#7040d8', fontSize: 12, fontWeight: '700' },
   loader: { marginVertical: 16 },
   error: { color: '#a34040', fontSize: 13, lineHeight: 19, marginVertical: 12 },
   nav: {

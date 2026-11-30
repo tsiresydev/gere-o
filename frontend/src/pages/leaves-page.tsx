@@ -395,83 +395,47 @@ export function LeavesPage() {
         </div>
       )}
 
-      {/* Solde de congés - Section principale */}
-      {balance && (
-        <section className="card balance-card" aria-label="Solde de congés">
-          <div className="balance-card__header">
-            <h2 className="balance-card__title">Mon solde</h2>
-            <button
-              type="button"
-              className="button button--ghost button--small"
-              onClick={handleOpenInitModal}
-              disabled={initSubmitting}
-            >
-              {initSubmitting ? 'Initialisation…' : 'Initialiser / Modifier'}
-            </button>
-          </div>
-
-          <div className="balance-card__main">
-            <div className="balance-card__available">
-              <span className="balance-card__available-label">Jours disponibles</span>
-              <span className="balance-card__available-value">
-                {formatDays(balance.availableDays)}
-              </span>
-            </div>
-
-            <div className="balance-card__details">
-              <div className="balance-detail">
-                <span className="balance-detail__label">Consommés</span>
-                <span className="balance-detail__value">{formatDays(balance.consumedDays)}</span>
-              </div>
-              <div className="balance-detail">
-                <span className="balance-detail__label">Acquis</span>
-                <span className="balance-detail__value">{formatDays(balance.accruedDays)}</span>
-              </div>
-              <div className="balance-detail">
-                <span className="balance-detail__label">Initial</span>
-                <span className="balance-detail__value">{formatDays(balance.initialBalance)}</span>
-              </div>
-            </div>
-          </div>
-
-          {balance.availableDays <= 0 && (
-            <div className="balance-card__alert">
-              <span className="balance-card__alert-icon">⚠</span>
-              <span>Solde à zéro — cliquez sur "Initialiser / Modifier" pour définir votre solde</span>
-            </div>
-          )}
-        </section>
-      )}
-
       {selectedMonth && history && (
         <section className="card balance-history" aria-labelledby="balance-history-title">
           <div className="balance-history__head">
             <div>
               <h2 id="balance-history-title" className="card__title">Suivi mois par mois</h2>
-              <p className="balance-history__subtitle">Basé sur « Mon solde » — report du mois précédent</p>
+              <p className="balance-history__subtitle">
+                Basé sur votre solde — chaque mois affiche le report du précédent.
+              </p>
             </div>
-            <div className="balance-history__nav" aria-label="Navigation entre les mois">
+            <div className="balance-history__actions">
               <button
                 type="button"
-                className="button button--ghost button--small balance-history__nav-button"
-                onClick={() => setHistoryMonth(history.months[historyIndex - 1].month)}
-                disabled={historyIndex <= 0}
-                aria-label="Mois précédent"
+                className="button button--ghost button--small balance-history__init"
+                onClick={handleOpenInitModal}
+                disabled={initSubmitting}
               >
-                ‹ <span className="balance-history__nav-text">Précédent</span>
+                {initSubmitting ? 'Initialisation…' : 'Initialiser / Modifier'}
               </button>
-              <span className="balance-history__month" aria-live="polite">
-                {monthLabel(selectedMonth.month)}
-              </span>
-              <button
-                type="button"
-                className="button button--ghost button--small balance-history__nav-button"
-                onClick={() => setHistoryMonth(history.months[historyIndex + 1].month)}
-                disabled={historyIndex >= history.months.length - 1}
-                aria-label="Mois suivant"
-              >
-                <span className="balance-history__nav-text">Suivant</span> ›
-              </button>
+              <div className="balance-history__nav" aria-label="Navigation entre les mois">
+                <button
+                  type="button"
+                  className="button button--ghost button--small balance-history__nav-button"
+                  onClick={() => setHistoryMonth(history.months[historyIndex - 1].month)}
+                  disabled={historyIndex <= 0}
+                  aria-label="Mois précédent"
+                >
+                  ‹ <span className="balance-history__nav-text">Précédent</span>
+                </button>
+                <span className="balance-history__month" aria-live="polite">
+                  {monthLabel(selectedMonth.month)}
+                </span>
+                <button
+                  type="button"
+                  className="button button--ghost button--small balance-history__nav-button"
+                  onClick={() => setHistoryMonth(history.months[historyIndex + 1].month)}
+                  disabled={historyIndex >= history.months.length - 1}
+                  aria-label="Mois suivant"
+                >
+                  <span className="balance-history__nav-text">Suivant</span> ›
+                </button>
+              </div>
             </div>
           </div>
 

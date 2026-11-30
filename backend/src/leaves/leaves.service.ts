@@ -430,7 +430,14 @@ export class LeavesService {
       }
     }
 
-    return { currentMonth, months };
+    return {
+      currentMonth,
+      initialBalance: round2(balance.initialBalance),
+      accruedDays: round2(balance.accruedDays),
+      consumedDays: round2(balance.consumedDays),
+      availableDays: round2(balance.availableDays),
+      months,
+    };
   }
 
   async initialize(userId: string, initialDays: number): Promise<LeaveBalanceDocument> {
