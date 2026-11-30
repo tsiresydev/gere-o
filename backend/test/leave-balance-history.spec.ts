@@ -81,7 +81,12 @@ it('restitue le solde et les congés mois par mois', async () => {
 
   expect(history.currentMonth).toBe(month);
   expect(history).toMatchObject({ initialBalance: 2, consumedDays: 1, availableDays: 3.08 });
-  expect(previous).toMatchObject({ openingBalance: 0, closingBalance: 2, takenDays: 0 });
+  expect(previous).toMatchObject({
+    openingBalance: 0,
+    closingBalance: 2,
+    takenDays: 0,
+    accruedDays: LEAVE_MONTHLY_ACCRUAL,
+  });
   expect(last.month).toBe(month);
   expect(last.accruedDays).toBeCloseTo(LEAVE_MONTHLY_ACCRUAL);
   expect(last.takenDays).toBe(1);

@@ -280,23 +280,9 @@ export class LeavesService {
     const requests = await this.findAll(userId);
     const currentMonth = this.currentMonth();
 
-    // L'historique est calé sur les champs affichés dans « Mon solde ».
-    const accrualCount = Math.max(
-      0,
-      Math.round(balance.accruedDays / LEAVE_MONTHLY_ACCRUAL),
-    );
-    const firstAccrualMonth =
-      accrualCount > 0
-        ? this.shiftMonth(balance.lastAccrualMonth, -(accrualCount - 1))
-        : '';
-
-    let startMonth = currentMonth;
-    const initialMonth = firstAccrualMonth
-      ? this.shiftMonth(firstAccrualMonth, -1)
-      : '';
-    if (initialMonth && initialMonth < startMonth) {
-      startMonth = initialMonth;
-    }
+    // Chaque mois affiché acquiert 2,08 jours ; la base est ajustée en fin de calcul
+    // pour que le solde final reste exactement celui de « Jours disponibles ».
+    let startMonth = this.shiftMonth(currentMonth, -1);
     for (const request of requests) {
       const month = String(request.startDate).slice(0, 7);
       if (/^\d{4}-\d{2}$/.test(month) && month < startMonth) {
@@ -365,23 +351,8 @@ export class LeavesService {
       cursor = this.nextMonth(cursor);
     }
 
-    if (months.length > 0) {
-      months[0].adjustments = round2(balance.initialBalance);
-    }
-
-    let remainingAccrual = round2(Math.max(0, balance.accruedDays));
     for (const row of months) {
-      if (
-        !firstAccrualMonth ||
-        row.month < firstAccrualMonth ||
-        row.month > balance.lastAccrualMonth ||
-        remainingAccrual <= 0
-      ) {
-        continue;
-      }
-      const amount = round2(Math.min(LEAVE_MONTHLY_ACCRUAL, remainingAccrual));
-      row.accruedDays = amount;
-      remainingAccrual = round2(remainingAccrual - amount);
+      row.accruedDays = LEAVE_MONTHLY_ACCRUAL;
     }
 
     const consumed = round2(Math.max(0, balance.consumedDays));
@@ -420,13 +391,24 @@ export class LeavesService {
       runningBalance = row.closingBalance;
     }
 
-    // Le dernier mois doit toujours correspondre à « Jours disponibles ».
-    const last = months[months.length - 1];
-    if (last) {
+    // La base du premier mois absorbe l'écart pour rester calée sur « Jours disponibles ».
+    if (months.length > 0) {
+      const last = months[months.length - 1];
       const delta = round2(balance.availableDays - last.closingBalance);
       if (Math.abs(delta) >= 0.005) {
-        last.adjustments = round2(last.adjustments + delta);
-        last.closingBalance = round2(last.closingBalance + delta);
+        months[0].adjustments = round2(months[0].adjustments + delta);
+        runningBalance = 0;
+        for (const row of months) {
+          row.openingBalance = runningBalance;
+          row.closingBalance = round2(
+            runningBalance +
+              row.adjustments +
+              row.accruedDays -
+              row.takenDays +
+              row.releasedDays,
+          );
+          runningBalance = row.closingBalance;
+        }
       }
     }
 
