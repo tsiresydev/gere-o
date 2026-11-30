@@ -20,8 +20,6 @@ export interface EmailReportData {
   month: number;
   year: number;
   monthLabel: string;
-  businessDays: number;
-  holidayDays: number;
   workedDays: number;
   totalLeaveDays: number;
   leaveDetails: LeaveDayDetail[];
@@ -35,8 +33,6 @@ export interface EmailReportPreview {
   subject: string;
   message: string;
   monthLabel: string;
-  businessDays: number;
-  holidayDays: number;
   workedDays: number;
   totalLeaveDays: number;
   leaveDetails: LeaveDayDetail[];

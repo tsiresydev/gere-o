@@ -1,8 +1,8 @@
 import { LeaveStatus } from '../src/common/enums/leave-status.enum';
 import { LeaveType } from '../src/common/enums/leave-type.enum';
-import { calculateMonthlyWorkedDays } from '../src/common/utils/monthly-worked-days';
+import { calculateMonthlyAbsences, countPointedDays } from '../src/common/utils/monthly-worked-days';
 
-const request = (overrides: Partial<Parameters<typeof calculateMonthlyWorkedDays>[0][number]> = {}) => ({
+const request = (overrides: Partial<Parameters<typeof calculateMonthlyAbsences>[0][number]> = {}) => ({
   startDate: '2026-11-10',
   endDate: '2026-11-10',
   leaveType: LeaveType.PAID,
@@ -12,9 +12,25 @@ const request = (overrides: Partial<Parameters<typeof calculateMonthlyWorkedDays
   ...overrides,
 });
 
-describe('calculateMonthlyWorkedDays', () => {
-  it('soustrait les jours fériés déclarés et les congés approuvés des jours ouvrés', () => {
-    const result = calculateMonthlyWorkedDays(
+describe('calcul des jours travaillés', () => {
+  it('ne compte que les jours pointés COMPLETED en semaine et dans la période', () => {
+    const pointed = countPointedDays(
+      [
+        { date: '2026-11-10', status: 'COMPLETED' },
+        { date: '2026-11-12', status: 'PENDING' },
+        { date: '2026-11-14', status: 'COMPLETED' }, // samedi
+        { date: '2026-11-30', status: 'COMPLETED' }, // après la date limite
+      ],
+      2026,
+      11,
+      '2026-11-15',
+    );
+
+    expect(pointed).toBe(1);
+  });
+
+  it('soustrait les congés approuvés et les jours fériés déclarés', () => {
+    const absences = calculateMonthlyAbsences(
       [
         request(),
         request({ leaveType: LeaveType.HOLIDAY, startDate: '2026-11-11', endDate: '2026-11-11' }),
@@ -28,23 +44,26 @@ describe('calculateMonthlyWorkedDays', () => {
       '2026-11-30',
     );
 
-    expect(result.businessDays).toBe(21);
-    expect(result.holidayDays).toBe(1);
-    expect(result.leaveDays).toBe(1.5);
-    expect(result.workedDays).toBe(18.5);
-    expect(result.leaveDetails).toEqual([
+    expect(absences.leaveDays).toBe(1.5);
+    expect(absences.holidayDays).toBe(1);
+    expect(absences.totalDays).toBe(2.5);
+    expect(absences.leaveDetails).toEqual([
       { date: '2026-11-10', duration: 1, period: 'full' },
       { date: '2026-11-12', duration: 0.5, period: 'morning' },
     ]);
-    expect(result.holidayDetails).toEqual([
+    expect(absences.holidayDetails).toEqual([
       { date: '2026-11-11', duration: 1, period: 'full' },
     ]);
   });
 
-  it('arrête le mois courant à la date fournie', () => {
-    const result = calculateMonthlyWorkedDays([], 2026, 11, '2026-11-15');
+  it('ignore les congés postérieurs à la date limite du mois courant', () => {
+    const absences = calculateMonthlyAbsences(
+      [request({ startDate: '2026-11-20', endDate: '2026-11-20' })],
+      2026,
+      11,
+      '2026-11-15',
+    );
 
-    expect(result.businessDays).toBe(10);
-    expect(result.workedDays).toBe(10);
+    expect(absences.totalDays).toBe(0);
   });
 });

@@ -19,7 +19,6 @@ export interface DashboardLeaves {
   initialBalance: number;
   accruedDays: number;
   consumedDays: number;
-  businessDaysThisMonth: number;
   consumedThisMonth: number;
   holidaysThisMonth: number;
   workedDaysThisMonth: number;

@@ -7,6 +7,7 @@ function createService(): ReportService {
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
   );
 }
 
@@ -15,8 +16,6 @@ function createData(overrides: Partial<EmailReportData> = {}): EmailReportData {
     month: 11,
     year: 2026,
     monthLabel: 'novembre 2026',
-    businessDays: 21,
-    holidayDays: 1,
     workedDays: 18,
     totalLeaveDays: 0,
     leaveDetails: [],
@@ -29,8 +28,6 @@ describe('ReportService — contenu de l’e-mail', () => {
   it('n’inclut pas la section « Détail des congés » quand aucun congé n’est pris', () => {
     const { message } = createService().buildEmailContent(createData());
 
-    expect(message).toContain('**Jours ouvrés :** 21 jours');
-    expect(message).toContain('**Jours fériés :** 1 jour');
     expect(message).toContain('**Congés pris :** 0 jour');
     expect(message).not.toContain('Détail des congés');
     expect(message).not.toContain('Aucun congé');
@@ -51,6 +48,7 @@ describe('ReportService — contenu de l’e-mail', () => {
   });
 
   it('utilise l’adresse SMTP commune tout en conservant le nom de l’utilisateur', async () => {
+    const workDayModel = { find: jest.fn().mockResolvedValue([]) };
     const requestModel = { find: jest.fn().mockResolvedValue([]) };
     const usersService = {
       findById: jest.fn().mockResolvedValue({
@@ -65,6 +63,7 @@ describe('ReportService — contenu de l’e-mail', () => {
       getBcc: () => null,
     };
     const service = new ReportService(
+      workDayModel as never,
       requestModel as never,
       usersService as never,
       emailService as never,
@@ -75,5 +74,46 @@ describe('ReportService — contenu de l’e-mail', () => {
 
     expect(preview.from).toBe('smtp@example.com');
     expect(preview.senderName).toBe('Élise EMPLOYÉ');
+  });
+
+  it('calcule les jours travaillés en déduisant congés et fériés des pointages', async () => {
+    const workDayModel = {
+      find: jest.fn().mockResolvedValue([
+        { date: '2026-11-02', status: 'COMPLETED' },
+        { date: '2026-11-03', status: 'COMPLETED' },
+      ]),
+    };
+    const requestModel = {
+      find: jest.fn().mockResolvedValue([
+        {
+          startDate: '2026-11-02',
+          endDate: '2026-11-02',
+          leaveType: 'PAID',
+          status: 'APPROVED',
+          validated: true,
+          durationType: 'FULL_DAY',
+        },
+        {
+          startDate: '2026-11-03',
+          endDate: '2026-11-03',
+          leaveType: 'HOLIDAY',
+          status: 'APPROVED',
+          validated: true,
+          durationType: 'FULL_DAY',
+        },
+      ]),
+    };
+    const service = new ReportService(
+      workDayModel as never,
+      requestModel as never,
+      { findById: jest.fn().mockResolvedValue({ _id: 'user-1', firstName: 'Élise', lastName: 'Employé' }) } as never,
+      { getFrom: () => ({ email: 'smtp@example.com', name: 'SMTP' }), getBcc: () => null } as never,
+      {} as never,
+    );
+
+    const preview = await service.generatePreview('user-1', 2026, 11);
+
+    expect(preview.workedDays).toBe(0);
+    expect(preview.totalLeaveDays).toBe(1);
   });
 });

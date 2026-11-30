@@ -1,8 +1,9 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import { calculateMonthlyWorkedDays } from '../common/utils/monthly-worked-days';
+import { calculateMonthlyAbsences, countPointedDays } from '../common/utils/monthly-worked-days';
 import { UsersService } from '../users/users.service';
+import { WorkDay, WorkDayDocument } from '../work-days/entities/work-day.schema';
 import { LeaveRequest, LeaveRequestDocument } from '../leaves/entities/leave-request.schema';
 import { EmailService } from './email.service';
 import { SentReportService } from './sent-report.service';
@@ -22,10 +23,8 @@ const EMAIL_TEMPLATE = `Bonjour,
 Veuillez trouver ci-dessous le récapitulatif de mes jours travaillés et des congés pris pour le mois de {{MOIS}} {{ANNEE}}.
 
 **Récapitulatif :**
-- **Jours ouvrés :** {{JOURS_OUVRES}}
-- **Jours fériés :** {{JOURS_FERIES}}
-- **Congés pris :** {{TOTAL_CONGES}}
-- **Jours travaillés :** {{JOURS_TRAVAILLES}}{{BLOC_CONGES}}
+- **Jours travaillés :** {{JOURS_TRAVAILLES}}
+- **Congés pris :** {{TOTAL_CONGES}}{{BLOC_CONGES}}
 
 Je reste à votre disposition pour toute information complémentaire.
 
@@ -38,6 +37,7 @@ export class ReportService {
   private readonly logger = new Logger(ReportService.name);
 
   constructor(
+    @InjectModel(WorkDay.name) private readonly workDayModel: Model<WorkDayDocument>,
     @InjectModel(LeaveRequest.name) private readonly requestModel: Model<LeaveRequestDocument>,
     private readonly usersService: UsersService,
     private readonly emailService: EmailService,
@@ -61,8 +61,6 @@ export class ReportService {
       subject,
       message,
       monthLabel: data.monthLabel,
-      businessDays: data.businessDays,
-      holidayDays: data.holidayDays,
       workedDays: data.workedDays,
       totalLeaveDays: data.totalLeaveDays,
       leaveDetails: data.leaveDetails,
@@ -120,8 +118,6 @@ export class ReportService {
         bcc: bcc?.email,
         subject: dto.subject,
         message: dto.message,
-        businessDays: data.businessDays,
-        holidayDays: data.holidayDays,
         workedDays: data.workedDays,
         totalLeaveDays: data.totalLeaveDays,
         senderName: data.senderName,
@@ -140,17 +136,16 @@ export class ReportService {
     const isCurrentMonth =
       year === Number(today.slice(0, 4)) && month === Number(today.slice(5, 7));
 
-    // Jours travaillés = jours ouvrés − fériés déclarés − congés approuvés.
+    // Jours travaillés = jours pointés − congés approuvés − jours fériés déclarés.
     // Le mois courant est arrêté à aujourd'hui, un mois passé est complet.
-    const leaveRequests = await this.requestModel.find({
-      userId: String(user._id),
-    });
-    const stats = calculateMonthlyWorkedDays(
-      leaveRequests,
-      year,
-      month,
-      isCurrentMonth ? today : `${year}-${String(month).padStart(2, '0')}-31`,
-    );
+    const upTo = isCurrentMonth ? today : `${year}-${String(month).padStart(2, '0')}-31`;
+    const [workDays, leaveRequests] = await Promise.all([
+      this.workDayModel.find({ userId: String(user._id) }),
+      this.requestModel.find({ userId: String(user._id) }),
+    ]);
+    const absences = calculateMonthlyAbsences(leaveRequests, year, month, upTo);
+    const pointedDays = countPointedDays(workDays, year, month, upTo);
+    const workedDays = Math.max(0, pointedDays - absences.totalDays);
 
     const senderName = `${user.firstName} ${user.lastName.toUpperCase()}`;
 
@@ -158,11 +153,9 @@ export class ReportService {
       month,
       year,
       monthLabel: `${MONTH_NAMES[month]} ${year}`,
-      businessDays: stats.businessDays,
-      holidayDays: stats.holidayDays,
-      workedDays: stats.workedDays,
-      totalLeaveDays: stats.leaveDays,
-      leaveDetails: stats.leaveDetails,
+      workedDays,
+      totalLeaveDays: absences.leaveDays,
+      leaveDetails: absences.leaveDetails,
       senderName,
     };
   }
@@ -186,8 +179,6 @@ export class ReportService {
     const message = EMAIL_TEMPLATE
       .replace(/\{\{MOIS\}\}/g, data.monthLabel.split(' ')[0])
       .replace(/\{\{ANNEE\}\}/g, String(data.year))
-      .replace(/\{\{JOURS_OUVRES\}\}/g, this.formatDayCount(data.businessDays ?? 0))
-      .replace(/\{\{JOURS_FERIES\}\}/g, this.formatDayCount(data.holidayDays ?? 0))
       .replace(/\{\{JOURS_TRAVAILLES\}\}/g, this.formatDayCount(data.workedDays))
       .replace(/\{\{TOTAL_CONGES\}\}/g, this.formatDayCount(data.totalLeaveDays))
       .replace(/\{\{BLOC_CONGES\}\}/g, leaveBlock)

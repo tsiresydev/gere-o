@@ -7,8 +7,6 @@ export interface ReportPreview {
   subject: string;
   message: string;
   monthLabel: string;
-  businessDays: number;
-  holidayDays: number;
   workedDays: number;
   totalLeaveDays: number;
   leaveDetails: { date: string; duration: number; period: 'morning' | 'afternoon' | 'full' }[];

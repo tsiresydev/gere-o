@@ -2236,16 +2236,6 @@ select.input {
   color: var(--color-warning);
 }
 
-.report-stat__icon--business {
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
-}
-
-.report-stat__icon--holiday {
-  background: var(--color-danger-soft);
-  color: var(--color-danger);
-}
-
 .report-stat__value {
   font-size: 24px;
   font-weight: 700;

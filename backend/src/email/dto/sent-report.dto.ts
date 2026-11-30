@@ -12,8 +12,6 @@ export interface CreateSentReportInput {
   bcc?: string;
   subject: string;
   message: string;
-  businessDays: number;
-  holidayDays: number;
   workedDays: number;
   totalLeaveDays: number;
   senderName: string;
@@ -63,10 +61,6 @@ export class SentReportSummaryDto {
 
   subject: string;
 
-  businessDays: number;
-
-  holidayDays: number;
-
   workedDays: number;
 
   totalLeaveDays: number;
@@ -82,8 +76,6 @@ export class SentReportSummaryDto {
     dto.to = report.to;
     dto.cc = report.cc;
     dto.subject = report.subject;
-    dto.businessDays = report.businessDays ?? 0;
-    dto.holidayDays = report.holidayDays ?? 0;
     dto.workedDays = report.workedDays;
     dto.totalLeaveDays = report.totalLeaveDays;
     dto.createdAt = report.createdAt;

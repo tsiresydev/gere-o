@@ -27,20 +27,8 @@ describe('Dashboard — API', () => {
     date.setUTCDate(date.getUTCDate() + diff);
     return date.toISOString().slice(0, 10);
   };
-  const businessDaysUntil = (iso: string): number => {
-    const cursor = parseISO(`${iso.slice(0, 7)}-01`);
-    let count = 0;
-    while (toISO(cursor) <= iso) {
-      const day = cursor.getUTCDay();
-      if (day !== 0 && day !== 6) count += 1;
-      cursor.setUTCDate(cursor.getUTCDate() + 1);
-    }
-    return count;
-  };
-
   const today = toISO(new Date());
   const monday = mondayOf(today);
-  const businessDaysThisMonth = businessDaysUntil(today);
 
   const auth = (): Record<string, string> => ({ Authorization: `Bearer ${token}` });
 
@@ -109,10 +97,9 @@ describe('Dashboard — API', () => {
         consumedDays: 0,
         pendingDays: 0,
         availableDays: 0,
-        businessDaysThisMonth,
         consumedThisMonth: 0,
         holidaysThisMonth: 0,
-        workedDaysThisMonth: businessDaysThisMonth,
+        workedDaysThisMonth: 0,
       });
       // 7 days: Monday to Sunday
       expect(response.body.trends.daily).toHaveLength(7);
@@ -260,10 +247,9 @@ describe('Dashboard — API', () => {
         consumedDays: 5,
         pendingDays: 0,
         availableDays: 5,
-        businessDaysThisMonth,
         consumedThisMonth: 0,
         holidaysThisMonth: 0,
-        workedDaysThisMonth: businessDaysThisMonth,
+        workedDaysThisMonth: 2,
       });
     });
 

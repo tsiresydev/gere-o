@@ -535,9 +535,7 @@ export function DashboardPage() {
           <strong className="kpi-card__value">
             {formatDays(leaves.workedDaysThisMonth)}
           </strong>
-          <p className="kpi-card__note">
-            sur {formatDays(leaves.businessDaysThisMonth)} · fériés et congés déduits
-          </p>
+          <p className="kpi-card__note">ce mois · hors fériés et congés</p>
           <div className="kpi-card__foot">
             <Sparkline
               values={trends.weekly.map((point) => point.workedMinutes)}

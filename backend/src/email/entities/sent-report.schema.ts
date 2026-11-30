@@ -37,12 +37,6 @@ export class SentReport {
   message: string;
 
   @Prop({ required: true, default: 0 })
-  businessDays: number;
-
-  @Prop({ required: true, default: 0 })
-  holidayDays: number;
-
-  @Prop({ required: true, default: 0 })
   workedDays: number;
 
   @Prop({ required: true, default: 0 })

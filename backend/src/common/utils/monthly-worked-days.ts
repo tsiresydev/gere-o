@@ -1,3 +1,4 @@
+import { WorkDayStatus } from '../enums/work-day-status.enum';
 import { LeaveStatus } from '../enums/leave-status.enum';
 import { LeaveType } from '../enums/leave-type.enum';
 
@@ -18,15 +19,18 @@ export interface MonthlyLeaveLike {
   endDurationType?: string;
 }
 
-export interface MonthlyWorkedDaysResult {
-  /** Jours ouvrés (lundi–vendredi) de la période, week-ends exclus. */
-  businessDays: number;
-  /** Jours déclarés « Férié » dans l'application. */
-  holidayDays: number;
+export interface WorkDayLike {
+  date: string;
+  status: string;
+}
+
+export interface MonthlyAbsencesResult {
   /** Congés payés/non payés approuvés. */
   leaveDays: number;
-  /** Jours ouvrés − fériés − congés. */
-  workedDays: number;
+  /** Jours déclarés « Férié » dans l'application. */
+  holidayDays: number;
+  /** Congés + fériés à déduire des pointages. */
+  totalDays: number;
   leaveDetails: MonthlyDayDetail[];
   holidayDetails: MonthlyDayDetail[];
 }
@@ -39,6 +43,13 @@ const pad = (value: number): string => String(value).padStart(2, '0');
 const toISO = (date: Date): string => date.toISOString().slice(0, 10);
 const isWeekend = (date: Date): boolean => date.getUTCDay() === 0 || date.getUTCDay() === 6;
 const isHalfDay = (type?: string): boolean => Boolean(type && HALF_DAYS.includes(type));
+
+function periodEnd(year: number, month: number, upToISO: string): { start: string; end: string } {
+  const start = `${year}-${pad(month)}-01`;
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const monthEnd = `${year}-${pad(month)}-${pad(daysInMonth)}`;
+  return { start, end: DATE_PATTERN.test(upToISO) && upToISO < monthEnd ? upToISO : monthEnd };
+}
 
 function durationFor(request: MonthlyLeaveLike, date: string): { duration: number; period: MonthlyDayDetail['period'] } {
   const singleDay = request.startDate === request.endDate;
@@ -74,52 +85,40 @@ function durationFor(request: MonthlyLeaveLike, date: string): { duration: numbe
   return { duration: 1, period: 'full' };
 }
 
-/**
- * Calcule les jours travaillés d'un mois : jours ouvrés − jours fériés déclarés − congés approuvés.
- * Le mois courant est arrêté à `upToISO` ; un mois passé est compté jusqu'à sa fin.
- */
-export function calculateMonthlyWorkedDays(
+/** Nombre de jours pointés COMPLETED, en semaine, dans la période demandée. */
+export function countPointedDays(
+  days: WorkDayLike[],
+  year: number,
+  month: number,
+  upToISO: string,
+): number {
+  const { start, end } = periodEnd(year, month, upToISO);
+  return days.filter((day) => {
+    if (day.status !== WorkDayStatus.COMPLETED) return false;
+    if (!DATE_PATTERN.test(day.date) || day.date < start || day.date > end) return false;
+    return !isWeekend(new Date(`${day.date}T00:00:00.000Z`));
+  }).length;
+}
+
+/** Congés approuvés et jours fériés déclarés dans l'application sur la période. */
+export function calculateMonthlyAbsences(
   requests: MonthlyLeaveLike[],
   year: number,
   month: number,
   upToISO: string,
-): MonthlyWorkedDaysResult {
-  const monthStart = `${year}-${pad(month)}-01`;
-  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  const monthEnd = `${year}-${pad(month)}-${pad(daysInMonth)}`;
-  const end = DATE_PATTERN.test(upToISO) && upToISO < monthEnd ? upToISO : monthEnd;
-
-  const empty: MonthlyWorkedDaysResult = {
-    businessDays: 0,
-    holidayDays: 0,
-    leaveDays: 0,
-    workedDays: 0,
-    leaveDetails: [],
-    holidayDetails: [],
-  };
-  if (end < monthStart) return empty;
-
-  let businessDays = 0;
-  for (
-    const cursor = new Date(`${monthStart}T00:00:00.000Z`);
-    toISO(cursor) <= end;
-    cursor.setUTCDate(cursor.getUTCDate() + 1)
-  ) {
-    if (!isWeekend(cursor)) businessDays += 1;
-  }
-
-  let holidayDays = 0;
+): MonthlyAbsencesResult {
+  const { start, end } = periodEnd(year, month, upToISO);
   let leaveDays = 0;
+  let holidayDays = 0;
   const leaveDetails: MonthlyDayDetail[] = [];
   const holidayDetails: MonthlyDayDetail[] = [];
 
   for (const request of requests) {
     if (request.status !== LeaveStatus.APPROVED || request.validated === false) continue;
     if (!DATE_PATTERN.test(request.startDate) || !DATE_PATTERN.test(request.endDate)) continue;
+    if (request.endDate < start || request.startDate > end) continue;
 
-    if (request.endDate < monthStart || request.startDate > end) continue;
-
-    const overlapStart = request.startDate > monthStart ? request.startDate : monthStart;
+    const overlapStart = request.startDate > start ? request.startDate : start;
     const overlapEnd = request.endDate < end ? request.endDate : end;
 
     for (
@@ -141,16 +140,15 @@ export function calculateMonthlyWorkedDays(
     }
   }
 
-  holidayDays = round2(holidayDays);
   leaveDays = round2(leaveDays);
+  holidayDays = round2(holidayDays);
   leaveDetails.sort((a, b) => a.date.localeCompare(b.date));
   holidayDetails.sort((a, b) => a.date.localeCompare(b.date));
 
   return {
-    businessDays,
-    holidayDays,
     leaveDays,
-    workedDays: Math.max(0, round2(businessDays - holidayDays - leaveDays)),
+    holidayDays,
+    totalDays: round2(leaveDays + holidayDays),
     leaveDetails,
     holidayDetails,
   };

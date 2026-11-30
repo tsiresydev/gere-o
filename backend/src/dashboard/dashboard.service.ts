@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { WorkDayStatus } from '../common/enums/work-day-status.enum';
-import { calculateMonthlyWorkedDays } from '../common/utils/monthly-worked-days';
+import { calculateMonthlyAbsences, countPointedDays } from '../common/utils/monthly-worked-days';
 import {
   DEFAULT_EXPECTED_MINUTES,
   DEFAULT_WEEKLY_EXPECTED_MINUTES,
@@ -48,11 +48,12 @@ export class DashboardService {
       this.requestModel.find({ userId }),
     ]);
 
-    // Jours travaillés du mois : jours ouvrés − fériés déclarés − congés approuvés.
+    // Jours travaillés du mois : jours pointés − congés approuvés − fériés déclarés.
     const currentMonth = this.currentMonth();
     const [year, month] = currentMonth.split('-').map(Number);
-    const monthlyDays = calculateMonthlyWorkedDays(leaveRequests, year, month, today);
-    const { businessDays: businessDaysThisMonth, holidayDays: holidaysThisMonth, leaveDays: consumedThisMonth, workedDays: workedDaysThisMonth } = monthlyDays;
+    const absences = calculateMonthlyAbsences(leaveRequests, year, month, today);
+    const pointedDays = countPointedDays(days, year, month, today);
+    const workedDaysThisMonth = Math.max(0, pointedDays - absences.totalDays);
 
     const weekDays = days.filter((day) => day.date >= weekStartStr && day.date <= weekEnd);
     const weekWorkedMinutes = weekDays
@@ -86,9 +87,8 @@ export class DashboardService {
       },
       leaves: this.leaveIndicators(
         balance,
-        businessDaysThisMonth,
-        consumedThisMonth,
-        holidaysThisMonth,
+        absences.leaveDays,
+        absences.holidayDays,
         workedDaysThisMonth,
       ),
       trends: {
@@ -107,7 +107,6 @@ export class DashboardService {
       pendingDays: number;
       availableDays: number;
     },
-    businessDaysThisMonth: number,
     consumedThisMonth: number,
     holidaysThisMonth: number,
     workedDaysThisMonth: number,
@@ -116,7 +115,6 @@ export class DashboardService {
       initialBalance: balance.initialBalance,
       accruedDays: balance.accruedDays,
       consumedDays: balance.consumedDays,
-      businessDaysThisMonth,
       consumedThisMonth,
       holidaysThisMonth,
       workedDaysThisMonth,
