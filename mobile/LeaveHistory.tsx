@@ -73,7 +73,7 @@ export function LeaveHistory({ token, leaves, revision }: Props) {
   return (
     <View style={styles.card}>
       <Text style={styles.title}>Suivi mois par mois</Text>
-      <Text style={styles.subtitle}>Solde, acquis et congés de chaque mois</Text>
+      <Text style={styles.subtitle}>Solde, acquis et congés — report du mois précédent</Text>
 
       {loading && !history && <ActivityIndicator color="#7040d8" style={styles.loader} />}
       {!!error && <Text style={styles.error}>{error}</Text>}
@@ -129,7 +129,7 @@ export function LeaveHistory({ token, leaves, revision }: Props) {
 
           <View style={styles.details}>
             <View style={styles.detail}>
-              <Text style={styles.detailLabel}>Solde au début</Text>
+              <Text style={styles.detailLabel}>Report du mois précédent</Text>
               <Text style={styles.detailValue}>{days(selected.openingBalance)}</Text>
             </View>
             <View style={styles.detail}>
@@ -222,7 +222,7 @@ const styles = StyleSheet.create({
   detail: {
     flexGrow: 1,
     flexBasis: '45%',
-    minHeight: 48,
+    minHeight: 54,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -232,8 +232,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#eef0f5',
   },
-  detailLabel: { color: '#8792a4', fontSize: 11 },
-  detailValue: { color: '#252b3e', fontSize: 12, fontWeight: '700' },
+  detailLabel: { color: '#8792a4', fontSize: 10, lineHeight: 14, flexShrink: 1 },
+  detailValue: { color: '#252b3e', fontSize: 12, fontWeight: '700', flexShrink: 0 },
   listTitle: { color: '#242a3d', fontSize: 14, fontWeight: '700', marginTop: 18, marginBottom: 10 },
   empty: { color: '#8792a4', fontSize: 13, backgroundColor: '#f7f8fc', borderRadius: 12, padding: 14 },
   leaveRow: {
