@@ -128,7 +128,7 @@ export function LeaveHistory({ token, leaves, revision, onChanged }: Props) {
   return (
     <View style={styles.card}>
       <Text style={styles.title}>Suivi mois par mois</Text>
-      <Text style={styles.subtitle}>Basé sur votre solde — chaque mois affiche le report du précédent.</Text>
+      <Text style={styles.subtitle}>Basé sur votre solde — 2,08 j acquis par mois et report du mois précédent.</Text>
 
       {history && (
         <Pressable

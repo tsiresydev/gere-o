@@ -401,7 +401,7 @@ export function LeavesPage() {
             <div>
               <h2 id="balance-history-title" className="card__title">Suivi mois par mois</h2>
               <p className="balance-history__subtitle">
-                Basé sur votre solde — chaque mois affiche le report du précédent.
+                Basé sur votre solde — 2,08 j acquis par mois et report du mois précédent.
               </p>
             </div>
             <div className="balance-history__actions">
