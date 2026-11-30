@@ -21,3 +21,14 @@ Chaque rappel possède une clé unique par membre et mois de référence. Une pr
 La validation est enregistrée sans attendre SMTP ; son journal de notification est créé dans la même transaction. Le processeur local tente l'envoi et réessaie les échecs tant que le backend est actif. Le workflow `notification-retry.yml` réveille aussi le service toutes les 15 minutes et déclenche le traitement des notifications ordinaires à l'aide du même secret `REMINDER_TRIGGER_SECRET` sur GitHub et Render. Il ne traite pas les rappels de cotisations, dont les règles de date restent distinctes.
 
 GitHub Actions peut prendre du retard et le workflow n'est opérationnel que si le secret est configuré aux deux endroits. Les notifications ayant atteint cinq tentatives nécessitent une intervention dans le journal ; consultez les erreurs SMTP. Un statut de workflow réussi confirme seulement que le traitement a été lancé, pas que chaque mail a été envoyé. Vérifiez le statut de la notification dans le journal. Un arrêt entre l'acceptation SMTP et l'enregistrement du succès peut exceptionnellement entraîner un doublon.
+
+## Important : SMTP bloqué sur Render gratuit
+
+Depuis le 26 septembre 2025, les services web Render au plan gratuit bloquent le trafic SMTP sortant sur les ports `25`, `465` et `587`. La connexion expire au lieu d'être refusée immédiatement, ce qui produit exactement `Error: Connection timeout` dans les journaux. Ce n'est ni un mot de passe Gmail incorrect ni un défaut de validation : la cotisation est bien enregistrée et le journal de caisse est correct.
+
+Deux solutions possibles :
+
+1. Passer le service backend Render à un plan payant et conserver Gmail SMTP sur le port `465` (`secure: true`) ou `587` (`secure: false`). Le port `25` reste bloqué sur tous les plans.
+2. Rester sur le plan gratuit et envoyer les mails via l'API HTTPS d'un fournisseur (par exemple Resend, SendGrid ou Mailgun). Le trafic passe alors par le port `443`, autorisé. Le code actuel utilise encore Nodemailer ; il faut adapter `EmailService` et fournir une clé API.
+
+Tant que la configuration mail n'est pas corrigée, les nouvelles notifications épuiseront leurs cinq tentatives puis resteront en `FAILED`. Après correction, utilisez le bouton **Réessayer** du journal des notifications : une relance manuelle réarme désormais le compteur même après cinq échecs. Vérifiez le statut `SENT` dans le journal avant de considérer le mail comme envoyé.

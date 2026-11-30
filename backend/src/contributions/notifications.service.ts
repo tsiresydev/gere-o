@@ -224,6 +224,27 @@ export class NotificationsService implements OnModuleInit {
     if (log.eventType === NotificationEvent.RAPPEL_COTISATION) {
       throw new BadRequestException('Les rappels sont réessayés automatiquement après vérification des cotisations');
     }
+    if (log.status === NotificationStatus.SENT) {
+      return { sent: false, skipped: 'Déjà envoyée' };
+    }
+    if (log.status === NotificationStatus.PROCESSING) {
+      return { sent: false, skipped: 'Déjà en cours de traitement' };
+    }
+
+    // Une relance manuelle réarme aussi les notifications qui ont atteint la limite automatique.
+    const reset = await this.model
+      .findOneAndUpdate(
+        { _id: log._id, status: log.status },
+        {
+          $set: { status: NotificationStatus.PENDING, attempts: 0 },
+          $unset: { errorMessage: 1, lastAttemptAt: 1 },
+        },
+        { new: true },
+      )
+      .exec();
+    if (!reset) {
+      return { sent: false, skipped: 'Déjà en cours de traitement' };
+    }
     return this.dispatch(id);
   }
 

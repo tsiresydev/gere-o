@@ -13,6 +13,7 @@ describe('Validation groupée des cotisations', () => {
   let cash: ReturnType<typeof createFakeModel>;
   let logs: ReturnType<typeof createFakeModel>;
   let mail: ReturnType<typeof fakeEmailService>;
+  let notifications: NotificationsService;
 
   beforeEach(() => {
     const members = createFakeModel([
@@ -25,7 +26,7 @@ describe('Validation groupée des cotisations', () => {
     mail = fakeEmailService();
     const ledger = new CashLedgerService(cash, fakeConnection as never);
     jest.spyOn(ledger, 'runInRequiredTransaction').mockImplementation(async (fn) => fn({} as never));
-    const notifications = new NotificationsService(logs, mail as never, members, fakeConfigService as never);
+    notifications = new NotificationsService(logs, mail as never, members, fakeConfigService as never);
     service = new ContributionsService(members, contributions, createFakeModel(), createFakeModel(), ledger, notifications);
   });
 
@@ -56,6 +57,25 @@ describe('Validation groupée des cotisations', () => {
     expect(logs.docs).toHaveLength(1);
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(mail.sendMail).toHaveBeenCalledTimes(1);
+  });
+
+  it('permet une relance manuelle après cinq échecs SMTP', async () => {
+    mail.sendMail.mockResolvedValue({ success: false, error: 'Connection timeout' });
+    const result = await declare();
+    await service.validate(result.items[0].id, user);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(logs.docs[0].status).toBe('FAILED');
+    expect(logs.docs[0].attempts).toBe(1);
+
+    // Simule l'état réel après les cinq tentatives automatiques.
+    Object.assign(logs.docs[0], { status: 'FAILED', attempts: 5, errorMessage: 'Connection timeout' });
+    mail.sendMail.mockResolvedValue({ success: true, messageId: 'resent-ok' });
+
+    const retried = await notifications.retry(String(logs.docs[0]._id));
+    expect(retried).toEqual({ sent: true });
+    expect(logs.docs[0].status).toBe('SENT');
+    expect(logs.docs[0].attempts).toBe(1);
+    expect(mail.sendMail).toHaveBeenCalledTimes(2);
   });
 
   it('refuse tout le groupe avec un motif et permet une nouvelle déclaration', async () => {
