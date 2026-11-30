@@ -1,9 +1,8 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import { WorkDayStatus } from '../common/enums/work-day-status.enum';
+import { calculateMonthlyWorkedDays } from '../common/utils/monthly-worked-days';
 import { UsersService } from '../users/users.service';
-import { WorkDay, WorkDayDocument } from '../work-days/entities/work-day.schema';
 import { LeaveRequest, LeaveRequestDocument } from '../leaves/entities/leave-request.schema';
 import { EmailService } from './email.service';
 import { SentReportService } from './sent-report.service';
@@ -11,7 +10,6 @@ import {
   EmailReportData,
   EmailReportPreview,
   EmailSendResult,
-  LeaveDayDetail,
 } from './dto/email-dto';
 
 const MONTH_NAMES: Record<number, string> = {
@@ -24,8 +22,10 @@ const EMAIL_TEMPLATE = `Bonjour,
 Veuillez trouver ci-dessous le récapitulatif de mes jours travaillés et des congés pris pour le mois de {{MOIS}} {{ANNEE}}.
 
 **Récapitulatif :**
-- **Jours travaillés :** {{JOURS_TRAVAILLES}}
-- **Congés pris :** {{TOTAL_CONGES}}{{BLOC_CONGES}}
+- **Jours ouvrés :** {{JOURS_OUVRES}}
+- **Jours fériés :** {{JOURS_FERIES}}
+- **Congés pris :** {{TOTAL_CONGES}}
+- **Jours travaillés :** {{JOURS_TRAVAILLES}}{{BLOC_CONGES}}
 
 Je reste à votre disposition pour toute information complémentaire.
 
@@ -38,7 +38,6 @@ export class ReportService {
   private readonly logger = new Logger(ReportService.name);
 
   constructor(
-    @InjectModel(WorkDay.name) private readonly workDayModel: Model<WorkDayDocument>,
     @InjectModel(LeaveRequest.name) private readonly requestModel: Model<LeaveRequestDocument>,
     private readonly usersService: UsersService,
     private readonly emailService: EmailService,
@@ -62,6 +61,8 @@ export class ReportService {
       subject,
       message,
       monthLabel: data.monthLabel,
+      businessDays: data.businessDays,
+      holidayDays: data.holidayDays,
       workedDays: data.workedDays,
       totalLeaveDays: data.totalLeaveDays,
       leaveDetails: data.leaveDetails,
@@ -119,6 +120,8 @@ export class ReportService {
         bcc: bcc?.email,
         subject: dto.subject,
         message: dto.message,
+        businessDays: data.businessDays,
+        holidayDays: data.holidayDays,
         workedDays: data.workedDays,
         totalLeaveDays: data.totalLeaveDays,
         senderName: data.senderName,
@@ -133,93 +136,21 @@ export class ReportService {
   }
 
   async buildReportData(user: { _id: unknown; firstName: string; lastName: string; email: string }, year: number, month: number): Promise<EmailReportData> {
-    const monthStart = `${year}-${String(month).padStart(2, '0')}-01`;
-    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
-    const monthEnd = `${year}-${String(month).padStart(2, '0')}-${String(daysInMonth).padStart(2, '0')}`;
     const today = this.todayISO();
+    const isCurrentMonth =
+      year === Number(today.slice(0, 4)) && month === Number(today.slice(5, 7));
 
-    // Jours travaillés : pointages COMPLETED dans le mois, pas de week-end, pas de futur
-    const workDays = await this.workDayModel.find({
-      userId: String(user._id),
-      date: { $gte: monthStart, $lte: monthEnd },
-    });
-
-    let workedDays = 0;
-    for (const day of workDays) {
-      if (day.status === WorkDayStatus.COMPLETED) {
-        const d = new Date(`${day.date}T00:00:00.000Z`);
-        const dow = d.getUTCDay();
-        if (dow !== 0 && dow !== 6 && day.date <= today) {
-          workedDays++;
-        }
-      }
-    }
-
-    // Congés pris : demandes APPROVED, non annulées, dans le mois, non futurs
+    // Jours travaillés = jours ouvrés − fériés déclarés − congés approuvés.
+    // Le mois courant est arrêté à aujourd'hui, un mois passé est complet.
     const leaveRequests = await this.requestModel.find({
       userId: String(user._id),
     });
-
-    const leaveDetails: LeaveDayDetail[] = [];
-    let totalLeaveDays = 0;
-
-    for (const request of leaveRequests) {
-      if (request.status !== 'APPROVED') continue;
-      if (request.validated === false) continue;
-
-      const start = request.startDate;
-      const end = request.endDate;
-      if (end < monthStart || start > monthEnd) continue;
-
-      // Calculer les jours de congé dans le mois
-      const overlapStart = start > monthStart ? start : monthStart;
-      const overlapEnd = end < monthEnd ? end : monthEnd;
-
-      // Si c'est un congé d'une seule journée
-      if (start === end) {
-        if (start >= monthStart && start <= monthEnd && start <= today) {
-          const duration = request.durationDays;
-          const period = this.getPeriod(request);
-          leaveDetails.push({ date: start, duration, period });
-          totalLeaveDays += duration;
-        }
-        continue;
-      }
-
-      // Période multi-jours : parcourir jour par jour
-      const current = new Date(`${overlapStart}T00:00:00.000Z`);
-      const last = new Date(`${overlapEnd}T00:00:00.000Z`);
-      while (current <= last) {
-        const dateStr = current.toISOString().slice(0, 10);
-        if (dateStr <= today) {
-          const dow = current.getUTCDay();
-          if (dow !== 0 && dow !== 6) {
-            // Vérifier si c'est le premier ou dernier jour (demi-journée)
-            let duration = 1;
-            let period: 'morning' | 'afternoon' | 'full' = 'full';
-
-            if (dateStr === start) {
-              if (request.startDurationType === 'HALF_DAY_MORNING' || request.startDurationType === 'HALF_DAY_AFTERNOON') {
-                duration = 0.5;
-                period = request.startDurationType === 'HALF_DAY_MORNING' ? 'morning' : 'afternoon';
-              }
-            } else if (dateStr === end) {
-              if (request.endDurationType === 'HALF_DAY_MORNING' || request.endDurationType === 'HALF_DAY_AFTERNOON') {
-                duration = 0.5;
-                period = request.endDurationType === 'HALF_DAY_MORNING' ? 'morning' : 'afternoon';
-              }
-            }
-
-            leaveDetails.push({ date: dateStr, duration, period });
-            totalLeaveDays += duration;
-          }
-        }
-        current.setUTCDate(current.getUTCDate() + 1);
-      }
-    }
-
-    // Trier par date
-    leaveDetails.sort((a, b) => a.date.localeCompare(b.date));
+    const stats = calculateMonthlyWorkedDays(
+      leaveRequests,
+      year,
+      month,
+      isCurrentMonth ? today : `${year}-${String(month).padStart(2, '0')}-31`,
+    );
 
     const senderName = `${user.firstName} ${user.lastName.toUpperCase()}`;
 
@@ -227,9 +158,11 @@ export class ReportService {
       month,
       year,
       monthLabel: `${MONTH_NAMES[month]} ${year}`,
-      workedDays,
-      totalLeaveDays: Math.round(totalLeaveDays * 100) / 100,
-      leaveDetails,
+      businessDays: stats.businessDays,
+      holidayDays: stats.holidayDays,
+      workedDays: stats.workedDays,
+      totalLeaveDays: stats.leaveDays,
+      leaveDetails: stats.leaveDetails,
       senderName,
     };
   }
@@ -253,6 +186,8 @@ export class ReportService {
     const message = EMAIL_TEMPLATE
       .replace(/\{\{MOIS\}\}/g, data.monthLabel.split(' ')[0])
       .replace(/\{\{ANNEE\}\}/g, String(data.year))
+      .replace(/\{\{JOURS_OUVRES\}\}/g, this.formatDayCount(data.businessDays ?? 0))
+      .replace(/\{\{JOURS_FERIES\}\}/g, this.formatDayCount(data.holidayDays ?? 0))
       .replace(/\{\{JOURS_TRAVAILLES\}\}/g, this.formatDayCount(data.workedDays))
       .replace(/\{\{TOTAL_CONGES\}\}/g, this.formatDayCount(data.totalLeaveDays))
       .replace(/\{\{BLOC_CONGES\}\}/g, leaveBlock)
@@ -277,12 +212,6 @@ export class ReportService {
     const rounded = Math.round(value * 100) / 100;
     const formatted = String(rounded).replace('.', ',');
     return `${formatted} ${rounded > 1 ? 'jours' : 'jour'}`;
-  }
-
-  private getPeriod(request: LeaveRequestDocument): 'morning' | 'afternoon' | 'full' {
-    if (request.startDurationType === 'HALF_DAY_MORNING') return 'morning';
-    if (request.startDurationType === 'HALF_DAY_AFTERNOON') return 'afternoon';
-    return 'full';
   }
 
   /**

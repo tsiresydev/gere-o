@@ -38,6 +38,13 @@ const IconLeave = () => (
   </svg>
 );
 
+const IconHoliday = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.34 6.34l1.41-1.41" />
+  </svg>
+);
+
 const IconSend = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="m22 2-7 20-4-9-9-4 20-7z" />
@@ -233,11 +240,18 @@ export function MonthlyReportSection({ onSent, notify }: MonthlyReportSectionPro
 
           <div className="report-preview__stats">
             <div className="report-stat">
-              <span className="report-stat__icon report-stat__icon--worked">
-                <IconCheck />
+              <span className="report-stat__icon report-stat__icon--business">
+                <IconCalendar />
               </span>
-              <span className="report-stat__value">{preview.workedDays}</span>
-              <span className="report-stat__label">Jours travaillés</span>
+              <span className="report-stat__value">{formatDays(preview.businessDays)}</span>
+              <span className="report-stat__label">Jours ouvrés</span>
+            </div>
+            <div className="report-stat">
+              <span className="report-stat__icon report-stat__icon--holiday">
+                <IconHoliday />
+              </span>
+              <span className="report-stat__value">{formatDays(preview.holidayDays)}</span>
+              <span className="report-stat__label">Jours fériés</span>
             </div>
             <div className="report-stat">
               <span className="report-stat__icon report-stat__icon--leave">
@@ -245,6 +259,13 @@ export function MonthlyReportSection({ onSent, notify }: MonthlyReportSectionPro
               </span>
               <span className="report-stat__value">{formatDays(preview.totalLeaveDays)}</span>
               <span className="report-stat__label">Congés pris</span>
+            </div>
+            <div className="report-stat">
+              <span className="report-stat__icon report-stat__icon--worked">
+                <IconCheck />
+              </span>
+              <span className="report-stat__value">{formatDays(preview.workedDays)}</span>
+              <span className="report-stat__label">Jours travaillés</span>
             </div>
           </div>
 

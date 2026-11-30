@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { WorkDayStatus } from '../common/enums/work-day-status.enum';
-import { LeaveType } from '../common/enums/leave-type.enum';
+import { calculateMonthlyWorkedDays } from '../common/utils/monthly-worked-days';
 import {
   DEFAULT_EXPECTED_MINUTES,
   DEFAULT_WEEKLY_EXPECTED_MINUTES,
@@ -48,12 +48,11 @@ export class DashboardService {
       this.requestModel.find({ userId }),
     ]);
 
-    // Calculate monthly leave stats (current month)
+    // Jours travaillés du mois : jours ouvrés − fériés déclarés − congés approuvés.
     const currentMonth = this.currentMonth();
-    const { consumedThisMonth, holidaysThisMonth } = this.calculateMonthlyLeaveStats(leaveRequests, currentMonth);
-
-    // Calculate worked days this month (completed work days in current month)
-    const workedDaysThisMonth = this.calculateWorkedDaysThisMonth(days, currentMonth);
+    const [year, month] = currentMonth.split('-').map(Number);
+    const monthlyDays = calculateMonthlyWorkedDays(leaveRequests, year, month, today);
+    const { businessDays: businessDaysThisMonth, holidayDays: holidaysThisMonth, leaveDays: consumedThisMonth, workedDays: workedDaysThisMonth } = monthlyDays;
 
     const weekDays = days.filter((day) => day.date >= weekStartStr && day.date <= weekEnd);
     const weekWorkedMinutes = weekDays
@@ -85,7 +84,13 @@ export class DashboardService {
         recordedDays: weekDays.filter((day) => day.status === WorkDayStatus.COMPLETED)
           .length,
       },
-      leaves: this.leaveIndicators(balance, consumedThisMonth, holidaysThisMonth, workedDaysThisMonth),
+      leaves: this.leaveIndicators(
+        balance,
+        businessDaysThisMonth,
+        consumedThisMonth,
+        holidaysThisMonth,
+        workedDaysThisMonth,
+      ),
       trends: {
         daily: this.dailyTrend(days, weekStartStr, weekEnd),
         weekly: this.weeklyTrend(days, monday),
@@ -102,6 +107,7 @@ export class DashboardService {
       pendingDays: number;
       availableDays: number;
     },
+    businessDaysThisMonth: number,
     consumedThisMonth: number,
     holidaysThisMonth: number,
     workedDaysThisMonth: number,
@@ -110,153 +116,13 @@ export class DashboardService {
       initialBalance: balance.initialBalance,
       accruedDays: balance.accruedDays,
       consumedDays: balance.consumedDays,
+      businessDaysThisMonth,
       consumedThisMonth,
       holidaysThisMonth,
       workedDaysThisMonth,
       pendingDays: balance.pendingDays,
       availableDays: balance.availableDays,
     };
-  }
-
-  private calculateMonthlyLeaveStats(
-    requests: LeaveRequestDocument[],
-    month: string, // YYYY-MM format
-  ): { consumedThisMonth: number; holidaysThisMonth: number } {
-    const monthStart = `${month}-01`;
-    const [year, monthNum] = month.split('-').map(Number);
-    const daysInMonth = new Date(Date.UTC(year, monthNum, 0)).getUTCDate();
-    const monthEnd = `${month}-${String(daysInMonth).padStart(2, '0')}`;
-
-    let consumedThisMonth = 0;
-    let holidaysThisMonth = 0;
-
-    for (const request of requests) {
-      // Skip cancelled requests
-      if (request.status === 'CANCELLED') continue;
-
-      // Check if the request overlaps with the current month
-      const requestStart = request.startDate;
-      const requestEnd = request.endDate;
-
-      if (requestEnd < monthStart || requestStart > monthEnd) {
-        continue; // No overlap
-      }
-
-      // Calculate overlap days
-      const overlapStart = requestStart > monthStart ? requestStart : monthStart;
-      const overlapEnd = requestEnd < monthEnd ? requestEnd : monthEnd;
-
-      // Use the request's durationDays as a proportion, or compute based on overlap
-      // For simplicity, we'll compute the duration for the overlapping period
-      const overlapDuration = this.computeDurationDays(
-        overlapStart,
-        overlapEnd,
-        request.startDurationType ?? request.durationType,
-        request.endDurationType ?? request.durationType,
-      );
-
-      if (request.leaveType === LeaveType.HOLIDAY) {
-        holidaysThisMonth += overlapDuration;
-      } else {
-        consumedThisMonth += overlapDuration;
-      }
-    }
-
-    return { consumedThisMonth, holidaysThisMonth };
-  }
-
-  private calculateWorkedDaysThisMonth(
-    days: { date: string; status: string }[],
-    month: string, // YYYY-MM format
-  ): number {
-    const monthStart = `${month}-01`;
-    const [year, monthNum] = month.split('-').map(Number);
-    const daysInMonth = new Date(Date.UTC(year, monthNum, 0)).getUTCDate();
-    const monthEnd = `${month}-${String(daysInMonth).padStart(2, '0')}`;
-
-    let workedDays = 0;
-
-    for (const day of days) {
-      if (day.status !== WorkDayStatus.COMPLETED) continue;
-      if (day.date < monthStart || day.date > monthEnd) continue;
-
-      // Check if it's a weekday (Mon-Fri)
-      const dayOfWeek = this.getDayOfWeek(day.date);
-      if (dayOfWeek === 0 || dayOfWeek === 6) continue; // Skip weekends
-
-      workedDays += 1;
-    }
-
-    return workedDays;
-  }
-
-  private computeDurationDays(
-    startDate: string,
-    endDate: string,
-    startDurationType: 'FULL_DAY' | 'HALF_DAY_MORNING' | 'HALF_DAY_AFTERNOON' = 'FULL_DAY',
-    endDurationType: 'FULL_DAY' | 'HALF_DAY_MORNING' | 'HALF_DAY_AFTERNOON' = 'FULL_DAY',
-  ): number {
-    if (startDate === endDate) {
-      if (
-        startDurationType === 'HALF_DAY_MORNING' ||
-        startDurationType === 'HALF_DAY_AFTERNOON' ||
-        endDurationType === 'HALF_DAY_MORNING' ||
-        endDurationType === 'HALF_DAY_AFTERNOON'
-      ) {
-        return 0.5;
-      }
-      return 1;
-    }
-
-    let total = 0;
-    const startDay = this.getDayOfWeek(startDate);
-    if (startDay !== 0 && startDay !== 6) {
-      if (startDurationType === 'HALF_DAY_MORNING' || startDurationType === 'HALF_DAY_AFTERNOON') {
-        total += 0.5;
-      } else {
-        total += 1;
-      }
-    }
-
-    const endDay = this.getDayOfWeek(endDate);
-    if (endDay !== 0 && endDay !== 6) {
-      if (endDurationType === 'HALF_DAY_MORNING' || endDurationType === 'HALF_DAY_AFTERNOON') {
-        total += 0.5;
-      } else {
-        total += 1;
-      }
-    }
-
-    if (this.isDateAfter(startDate, endDate)) {
-      total += this.countBusinessDaysExclusive(startDate, endDate);
-    }
-
-    return total;
-  }
-
-  private isDateAfter(date1: string, date2: string): boolean {
-    return new Date(date1) < new Date(date2);
-  }
-
-  private getDayOfWeek(dateStr: string): number {
-    const date = new Date(`${dateStr}T00:00:00.000Z`);
-    return date.getUTCDay();
-  }
-
-  private countBusinessDaysExclusive(start: string, end: string): number {
-    let count = 0;
-    const current = new Date(`${start}T00:00:00.000Z`);
-    current.setUTCDate(current.getUTCDate() + 1);
-    const last = new Date(`${end}T00:00:00.000Z`);
-    last.setUTCDate(last.getUTCDate() - 1);
-
-    while (current <= last) {
-      const day = current.getUTCDay();
-      if (day !== 0 && day !== 6) count++;
-      current.setUTCDate(current.getUTCDate() + 1);
-    }
-
-    return count;
   }
 
   private currentMonth(): string {

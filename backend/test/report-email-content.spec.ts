@@ -7,7 +7,6 @@ function createService(): ReportService {
     {} as never,
     {} as never,
     {} as never,
-    {} as never,
   );
 }
 
@@ -16,6 +15,8 @@ function createData(overrides: Partial<EmailReportData> = {}): EmailReportData {
     month: 11,
     year: 2026,
     monthLabel: 'novembre 2026',
+    businessDays: 21,
+    holidayDays: 1,
     workedDays: 18,
     totalLeaveDays: 0,
     leaveDetails: [],
@@ -28,6 +29,8 @@ describe('ReportService — contenu de l’e-mail', () => {
   it('n’inclut pas la section « Détail des congés » quand aucun congé n’est pris', () => {
     const { message } = createService().buildEmailContent(createData());
 
+    expect(message).toContain('**Jours ouvrés :** 21 jours');
+    expect(message).toContain('**Jours fériés :** 1 jour');
     expect(message).toContain('**Congés pris :** 0 jour');
     expect(message).not.toContain('Détail des congés');
     expect(message).not.toContain('Aucun congé');
@@ -48,7 +51,6 @@ describe('ReportService — contenu de l’e-mail', () => {
   });
 
   it('utilise l’adresse SMTP commune tout en conservant le nom de l’utilisateur', async () => {
-    const workDayModel = { find: jest.fn().mockResolvedValue([]) };
     const requestModel = { find: jest.fn().mockResolvedValue([]) };
     const usersService = {
       findById: jest.fn().mockResolvedValue({
@@ -63,7 +65,6 @@ describe('ReportService — contenu de l’e-mail', () => {
       getBcc: () => null,
     };
     const service = new ReportService(
-      workDayModel as never,
       requestModel as never,
       usersService as never,
       emailService as never,
