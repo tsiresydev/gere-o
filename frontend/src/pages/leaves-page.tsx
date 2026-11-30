@@ -448,7 +448,7 @@ export function LeavesPage() {
           <div className="balance-history__head">
             <div>
               <h2 id="balance-history-title" className="card__title">Suivi mois par mois</h2>
-              <p className="balance-history__subtitle">Solde, acquis et congés — report du mois précédent</p>
+              <p className="balance-history__subtitle">Basé sur « Mon solde » — report du mois précédent</p>
             </div>
             <div className="balance-history__nav" aria-label="Navigation entre les mois">
               <button

@@ -276,14 +276,36 @@ export class LeavesService {
   }
 
   async balanceHistory(userId: string): Promise<LeaveBalanceHistoryDto> {
-    await this.ensureBalance(userId);
+    const balance = await this.ensureBalance(userId);
+    const requests = await this.findAll(userId);
+    const currentMonth = this.currentMonth();
 
-    const [transactions, requests] = await Promise.all([
-      this.transactionModel.find({ userId }).sort({ date: 1, createdAt: 1 }),
-      this.findAll(userId),
-    ]);
+    // L'historique est calé sur les champs affichés dans « Mon solde ».
+    const accrualCount = Math.max(
+      0,
+      Math.round(balance.accruedDays / LEAVE_MONTHLY_ACCRUAL),
+    );
+    const firstAccrualMonth =
+      accrualCount > 0
+        ? this.shiftMonth(balance.lastAccrualMonth, -(accrualCount - 1))
+        : '';
+
+    let startMonth = currentMonth;
+    const initialMonth = firstAccrualMonth
+      ? this.shiftMonth(firstAccrualMonth, -1)
+      : '';
+    if (initialMonth && initialMonth < startMonth) {
+      startMonth = initialMonth;
+    }
+    for (const request of requests) {
+      const month = String(request.startDate).slice(0, 7);
+      if (/^\d{4}-\d{2}$/.test(month) && month < startMonth) {
+        startMonth = month;
+      }
+    }
 
     const byMonth = new Map<string, LeaveMonthBalanceDto>();
+    const rawTaken = new Map<string, number>();
     const monthRow = (month: string): LeaveMonthBalanceDto => {
       const existing = byMonth.get(month);
       if (existing) {
@@ -305,25 +327,6 @@ export class LeavesService {
       return created;
     };
 
-    for (const transaction of transactions) {
-      const month = String(transaction.date).slice(0, 7);
-      if (!/^\d{4}-\d{2}$/.test(month)) {
-        continue;
-      }
-      const row = monthRow(month);
-      const amount = Number(transaction.amount) || 0;
-
-      if (transaction.type === LeaveTransactionType.ACCRUAL) {
-        row.accruedDays = round2(row.accruedDays + amount);
-      } else if (transaction.type === LeaveTransactionType.LEAVE_TAKEN) {
-        row.takenDays = round2(row.takenDays + Math.max(0, -amount));
-      } else if (transaction.type === LeaveTransactionType.LEAVE_RELEASED) {
-        row.releasedDays = round2(row.releasedDays + amount);
-      } else if (transaction.type === LeaveTransactionType.INIT) {
-        row.adjustments = round2(row.adjustments + amount);
-      }
-    }
-
     for (const request of requests) {
       if (
         request.status === LeaveStatus.CANCELLED ||
@@ -331,20 +334,23 @@ export class LeavesService {
       ) {
         continue;
       }
-      const startMonth = String(request.startDate).slice(0, 7);
-      const endMonth = String(request.endDate).slice(0, 7);
-      if (!/^\d{4}-\d{2}$/.test(startMonth) || !/^\d{4}-\d{2}$/.test(endMonth)) {
+      const start = String(request.startDate).slice(0, 7);
+      const end = String(request.endDate).slice(0, 7);
+      if (!/^\d{4}-\d{2}$/.test(start) || !/^\d{4}-\d{2}$/.test(end)) {
         continue;
       }
 
-      let month = startMonth;
-      while (month <= endMonth) {
+      const isHoliday = request.leaveType === LeaveType.HOLIDAY;
+      let month = start;
+      while (month <= end) {
         const days = this.daysForMonth(request, month);
         if (days > 0) {
           const row = monthRow(month);
           row.leaveDays = round2(row.leaveDays + days);
-          if (request.leaveType === LeaveType.HOLIDAY) {
+          if (isHoliday) {
             row.holidayDays = round2(row.holidayDays + days);
+          } else {
+            rawTaken.set(month, round2((rawTaken.get(month) ?? 0) + days));
           }
           row.requestCount += 1;
         }
@@ -352,19 +358,57 @@ export class LeavesService {
       }
     }
 
-    const currentMonth = this.currentMonth();
-    let startMonth = currentMonth;
-    for (const month of byMonth.keys()) {
-      if (month < startMonth) {
-        startMonth = month;
-      }
-    }
-
     const months: LeaveMonthBalanceDto[] = [];
-    let runningBalance = 0;
     let cursor = startMonth;
     while (cursor <= currentMonth) {
-      const row = monthRow(cursor);
+      months.push(monthRow(cursor));
+      cursor = this.nextMonth(cursor);
+    }
+
+    if (months.length > 0) {
+      months[0].adjustments = round2(balance.initialBalance);
+    }
+
+    let remainingAccrual = round2(Math.max(0, balance.accruedDays));
+    for (const row of months) {
+      if (
+        !firstAccrualMonth ||
+        row.month < firstAccrualMonth ||
+        row.month > balance.lastAccrualMonth ||
+        remainingAccrual <= 0
+      ) {
+        continue;
+      }
+      const amount = round2(Math.min(LEAVE_MONTHLY_ACCRUAL, remainingAccrual));
+      row.accruedDays = amount;
+      remainingAccrual = round2(remainingAccrual - amount);
+    }
+
+    const consumed = round2(Math.max(0, balance.consumedDays));
+    const totalRaw = [...rawTaken.values()].reduce(
+      (sum, value) => round2(sum + value),
+      0,
+    );
+    const lastTakenIndex = months.reduce(
+      (last, row, index) => ((rawTaken.get(row.month) ?? 0) > 0 ? index : last),
+      -1,
+    );
+    let allocated = 0;
+    for (let index = 0; index < months.length; index++) {
+      const row = months[index];
+      if (totalRaw > 0) {
+        row.takenDays =
+          index === lastTakenIndex
+            ? round2(Math.max(0, consumed - allocated))
+            : round2((consumed * (rawTaken.get(row.month) ?? 0)) / totalRaw);
+      } else if (consumed > 0 && index === months.length - 1) {
+        row.takenDays = consumed;
+      }
+      allocated = round2(allocated + row.takenDays);
+    }
+
+    let runningBalance = 0;
+    for (const row of months) {
       row.openingBalance = runningBalance;
       row.closingBalance = round2(
         runningBalance +
@@ -374,8 +418,16 @@ export class LeavesService {
           row.releasedDays,
       );
       runningBalance = row.closingBalance;
-      months.push(row);
-      cursor = this.nextMonth(cursor);
+    }
+
+    // Le dernier mois doit toujours correspondre à « Jours disponibles ».
+    const last = months[months.length - 1];
+    if (last) {
+      const delta = round2(balance.availableDays - last.closingBalance);
+      if (Math.abs(delta) >= 0.005) {
+        last.adjustments = round2(last.adjustments + delta);
+        last.closingBalance = round2(last.closingBalance + delta);
+      }
     }
 
     return { currentMonth, months };
@@ -682,8 +734,12 @@ export class LeavesService {
   }
 
   private nextMonth(month: string): string {
+    return this.shiftMonth(month, 1);
+  }
+
+  private shiftMonth(month: string, offset: number): string {
     const [year, monthNumber] = month.split('-').map(Number);
-    const date = new Date(Date.UTC(year, monthNumber, 1));
+    const date = new Date(Date.UTC(year, monthNumber - 1 + offset, 1));
     return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
   }
 

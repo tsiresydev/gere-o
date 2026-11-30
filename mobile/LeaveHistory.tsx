@@ -73,7 +73,7 @@ export function LeaveHistory({ token, leaves, revision }: Props) {
   return (
     <View style={styles.card}>
       <Text style={styles.title}>Suivi mois par mois</Text>
-      <Text style={styles.subtitle}>Solde, acquis et congés — report du mois précédent</Text>
+      <Text style={styles.subtitle}>Basé sur « Mon solde » — report du mois précédent</Text>
 
       {loading && !history && <ActivityIndicator color="#7040d8" style={styles.loader} />}
       {!!error && <Text style={styles.error}>{error}</Text>}

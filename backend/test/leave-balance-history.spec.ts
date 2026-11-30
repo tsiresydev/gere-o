@@ -52,9 +52,9 @@ it('restitue le solde et les congés mois par mois', async () => {
     userId,
     initialBalance: 2,
     accruedDays: 0,
-    consumedDays: 0,
+    consumedDays: 1,
     pendingDays: 0,
-    availableDays: 2,
+    availableDays: 3.08,
     lastAccrualMonth: before,
   });
   await fake.createTransaction({
@@ -63,7 +63,7 @@ it('restitue le solde et les congés mois par mois', async () => {
     amount: 2,
     date: `${before}-01`,
   });
-  const request = await fake.createRequest({
+  await fake.createRequest({
     userId,
     leaveType: LeaveType.PAID,
     reason: 'Vacances',
@@ -75,14 +75,6 @@ it('restitue le solde et les congés mois par mois', async () => {
     startDurationType: 'FULL_DAY',
     endDurationType: 'FULL_DAY',
   });
-  await fake.createTransaction({
-    userId,
-    type: LeaveTransactionType.LEAVE_TAKEN,
-    amount: -1,
-    date: day,
-    referenceId: request._id,
-  });
-
   const history = await service.balanceHistory(userId);
   const previous = history.months.find((item) => item.month === before);
   const last = history.months[history.months.length - 1];
@@ -95,6 +87,7 @@ it('restitue le solde et les congés mois par mois', async () => {
   expect(last.leaveDays).toBe(1);
   expect(last.requestCount).toBe(1);
   expect(last.closingBalance).toBeCloseTo(2 + LEAVE_MONTHLY_ACCRUAL - 1);
+  expect(last.closingBalance).toBeCloseTo(fake.balanceDoc(userId)!.availableDays);
   expect(history.months.map((item) => item.month)).toEqual(
     [...history.months.map((item) => item.month)].sort(),
   );
