@@ -208,6 +208,9 @@ export function LeaveHistory({ token, leaves, revision, onChanged }: Props) {
               <Text style={[styles.statValue, styles.statValuePrimary]}>
                 {days(selected.closingBalance)}
               </Text>
+              <Text style={styles.statFormula}>
+                {days(selected.openingBalance)} + {days(selected.accruedDays)} − {days(selected.takenDays)}
+              </Text>
             </View>
             <View style={styles.stat}>
               <Text style={styles.statLabel}>Acquis ce mois</Text>
@@ -357,6 +360,7 @@ const styles = StyleSheet.create({
   statLabel: { color: '#8792a4', fontSize: 10, fontWeight: '600', textAlign: 'center' },
   statValue: { color: '#252b3e', fontSize: 18, fontWeight: '800', marginTop: 8 },
   statValuePrimary: { color: '#7040d8' },
+  statFormula: { color: '#8792a4', fontSize: 9, lineHeight: 13, textAlign: 'center', marginTop: 4 },
   details: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
   detail: {
     flexGrow: 1,

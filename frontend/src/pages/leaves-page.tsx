@@ -443,6 +443,9 @@ export function LeavesPage() {
             <div className="balance-history__stat balance-history__stat--primary">
               <span className="balance-history__stat-label">Solde fin de mois</span>
               <span className="balance-history__stat-value">{formatDays(selectedMonth.closingBalance)}</span>
+              <span className="balance-history__stat-formula">
+                {formatDays(selectedMonth.openingBalance)} + {formatDays(selectedMonth.accruedDays)} − {formatDays(selectedMonth.takenDays)}
+              </span>
             </div>
             <div className="balance-history__stat">
               <span className="balance-history__stat-label">Acquis ce mois</span>
