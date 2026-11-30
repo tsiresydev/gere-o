@@ -351,8 +351,8 @@ export class LeavesService {
       cursor = this.nextMonth(cursor);
     }
 
-    for (let index = 1; index < months.length; index++) {
-      months[index].accruedDays = LEAVE_MONTHLY_ACCRUAL;
+    for (const row of months) {
+      row.accruedDays = LEAVE_MONTHLY_ACCRUAL;
     }
 
     const consumed = round2(Math.max(0, balance.consumedDays));
@@ -361,26 +361,21 @@ export class LeavesService {
       0,
     );
     const lastTakenIndex = months.reduce(
-      (last, row, index) =>
-        index > 0 && (rawTaken.get(row.month) ?? 0) > 0 ? index : last,
+      (last, row, index) => ((rawTaken.get(row.month) ?? 0) > 0 ? index : last),
       -1,
     );
     let allocated = 0;
-    for (let index = 1; index < months.length; index++) {
+    for (let index = 0; index < months.length; index++) {
       const row = months[index];
       if (totalRaw > 0) {
         row.takenDays =
           index === lastTakenIndex
             ? round2(Math.max(0, consumed - allocated))
             : round2((consumed * (rawTaken.get(row.month) ?? 0)) / totalRaw);
+      } else if (consumed > 0 && index === months.length - 1) {
+        row.takenDays = consumed;
       }
       allocated = round2(allocated + row.takenDays);
-    }
-    if (totalRaw > 0 && lastTakenIndex === -1) {
-      // Toutes les demandes sont antérieures au point de départ : déjà incluses dans le solde initial.
-      allocated = consumed;
-    } else if (totalRaw === 0 && consumed > 0 && months.length > 1) {
-      months[months.length - 1].takenDays = consumed;
     }
 
     let runningBalance = round2(balance.initialBalance);
