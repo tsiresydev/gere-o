@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "Gère-O",
+    "slug": "gere-o-mobile",
+    "version": "1.0.0",
+    "icon": "./assets/gereo-logo.png",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "com.gereo.mobile",
+      "softwareKeyboardLayoutMode": "resize",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/gereo-adaptive.png",
+        "backgroundColor": "#7040d8"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "com.gereo.mobile"
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-status-bar",
+      "@react-native-community/datetimepicker"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "57f4272d-4fd7-4de2-9f6a-298e6e0dcf39"
+      }
+    },
+    "owner": "tsiresydev"
+  }
+}

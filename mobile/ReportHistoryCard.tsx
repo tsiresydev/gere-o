@@ -1,0 +1,21 @@
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { api } from './api';
+
+export type ReportSummary = { id: string; monthLabel: string; to: string; subject: string; workedDays: number; totalLeaveDays: number; createdAt?: string };
+type ReportDetail = ReportSummary & { from: string; cc?: string; bcc?: string; message: string };
+
+export function ReportHistoryCard({ token, report }: { token: string; report: ReportSummary }) {
+  const [open, setOpen] = useState(false); const [detail, setDetail] = useState<ReportDetail | null>(null); const [loading, setLoading] = useState(false); const [error, setError] = useState(''); const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!open || detail) return;
+    let active = true; setLoading(true); setError('');
+    api<ReportDetail>(`/email/reports/${encodeURIComponent(report.id)}`, token).then(result => { if (active) setDetail(result); }).catch(e => { if (active) setError(e instanceof Error ? e.message : 'Impossible de charger ce rapport.'); }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [token, report.id, open, detail, attempt]);
+  const sent = report.createdAt ? new Date(report.createdAt) : null;
+  return <View style={s.card}><Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${open ? 'Masquer' : 'Afficher'} le rapport ${report.monthLabel}`} onPress={() => setOpen(value => !value)} style={s.header}><View style={s.icon}><Ionicons name="document-text-outline" size={20} color="#7040d8" /></View><View style={s.flex}><Text style={s.title}>{report.monthLabel}</Text><Text style={s.meta}>{report.workedDays} jour(s) travaillé(s) · {report.totalLeaveDays} j de congé</Text></View><Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color="#9ba4b4" /></Pressable><Text style={s.meta}>{report.subject}</Text><Text style={s.meta}>Envoyé à {report.to}{sent && !Number.isNaN(sent.getTime()) ? ` · ${sent.toLocaleDateString('fr-FR')}` : ''}</Text>{open && <View style={s.details}>{loading && <ActivityIndicator color="#7040d8" style={{ margin: 16 }} />}{!!error && <View style={s.error}><Text style={s.errorText}>{error}</Text><Pressable accessibilityRole="button" style={s.retry} onPress={() => setAttempt(value => value + 1)}><Text style={s.link}>Réessayer</Text></Pressable></View>}{detail && <><Detail label="De" value={detail.from} /><Detail label="À" value={detail.to} />{!!detail.cc && <Detail label="Copie" value={detail.cc} />}{!!detail.bcc && <Detail label="Copie cachée" value={detail.bcc} />}<Detail label="Objet" value={detail.subject} /><Text style={s.label}>Message</Text><Text selectable style={s.body}>{detail.message}</Text></>}</View>}</View>;
+}
+function Detail({ label, value }: { label: string; value: string }) { return <View style={s.detail}><Text style={s.label}>{label}</Text><Text selectable style={s.value}>{value}</Text></View>; }
+const s = StyleSheet.create({ card: { backgroundColor: '#fff', borderRadius: 20, padding: 16, marginBottom: 12 }, header: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }, icon: { width: 42, height: 42, borderRadius: 14, backgroundColor: '#eee9fc', alignItems: 'center', justifyContent: 'center' }, flex: { flex: 1 }, title: { color: '#292f42', fontSize: 14, fontWeight: '700', textTransform: 'capitalize' }, meta: { color: '#7c8799', fontSize: 12, lineHeight: 18, marginTop: 6 }, details: { borderTopColor: '#eff1f5', borderTopWidth: 1, marginTop: 16, paddingTop: 4 }, detail: { marginTop: 12 }, label: { color: '#7e899b', fontSize: 11, fontWeight: '700', marginTop: 8, marginBottom: 4 }, value: { color: '#353e50', fontSize: 13, lineHeight: 19 }, body: { color: '#353e50', backgroundColor: '#f7f8fc', borderRadius: 12, padding: 12, fontSize: 13, lineHeight: 20 }, error: { backgroundColor: '#fff0ef', padding: 12, marginTop: 12, borderRadius: 12 }, errorText: { color: '#a34040', fontSize: 12, lineHeight: 18 }, retry: { minHeight: 44, justifyContent: 'center' }, link: { color: '#7040d8', fontSize: 13, fontWeight: '700' } });
