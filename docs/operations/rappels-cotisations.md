@@ -22,13 +22,26 @@ La validation est enregistrée sans attendre SMTP ; son journal de notification 
 
 GitHub Actions peut prendre du retard et le workflow n'est opérationnel que si le secret est configuré aux deux endroits. Les notifications ayant atteint cinq tentatives nécessitent une intervention dans le journal ; consultez les erreurs SMTP. Un statut de workflow réussi confirme seulement que le traitement a été lancé, pas que chaque mail a été envoyé. Vérifiez le statut de la notification dans le journal. Un arrêt entre l'acceptation SMTP et l'enregistrement du succès peut exceptionnellement entraîner un doublon.
 
-## Important : SMTP bloqué sur Render gratuit
+## Envoi des mails sur Render gratuit
 
 Depuis le 26 septembre 2025, les services web Render au plan gratuit bloquent le trafic SMTP sortant sur les ports `25`, `465` et `587`. La connexion expire au lieu d'être refusée immédiatement, ce qui produit exactement `Error: Connection timeout` dans les journaux. Ce n'est ni un mot de passe Gmail incorrect ni un défaut de validation : la cotisation est bien enregistrée et le journal de caisse est correct.
 
-Deux solutions possibles :
+### Option recommandée : Brevo API HTTPS (gratuite)
 
-1. Passer le service backend Render à un plan payant et conserver Gmail SMTP sur le port `465` (`secure: true`) ou `587` (`secure: false`). Le port `25` reste bloqué sur tous les plans.
-2. Rester sur le plan gratuit et envoyer les mails via l'API HTTPS d'un fournisseur (par exemple Resend, SendGrid ou Mailgun). Le trafic passe alors par le port `443`, autorisé. Le code actuel utilise encore Nodemailer ; il faut adapter `EmailService` et fournir une clé API.
+`EmailService` supporte désormais `EMAIL_PROVIDER=brevo`. L'envoi passe par l'API HTTPS Brevo (`https://api.brevo.com/v3/smtp/email`, port 443), compatible Render Free.
+
+1. Créer un compte Brevo gratuit (300 emails/jour).
+2. Dans Brevo, ajouter et **vérifier l'expéditeur** `SMTP_FROM` (ex. `tsiresy.madasoftware@gmail.com`). Brevo envoie un mail de confirmation ; il faut cliquer le lien de validation.
+3. Créer une clé API Brevo (SMTP & API > API Keys).
+4. Sur Render, configurer les variables d'environnement :
+   - `EMAIL_PROVIDER=brevo`
+   - `BREVO_API_KEY=<clé API>`
+   - `SMTP_FROM=tsiresy.madasoftware@gmail.com` (ou l'expéditeur vérifié)
+   - `EMAIL_REPORT_BCC=tsiresyrabekoto@gmail.com` (optionnel)
+5. Redéployer le backend. Tester avec un rapport, puis vérifier `SENT` dans le journal des notifications.
+
+### Alternative : Render payant + SMTP
+
+Passer le service backend Render à un plan payant et conserver Gmail SMTP sur le port `465` (`secure: true`) ou `587` (`secure: false`) avec `EMAIL_PROVIDER=smtp`. Le port `25` reste bloqué sur tous les plans.
 
 Tant que la configuration mail n'est pas corrigée, les nouvelles notifications épuiseront leurs cinq tentatives puis resteront en `FAILED`. Après correction, utilisez le bouton **Réessayer** du journal des notifications : une relance manuelle réarme désormais le compteur même après cinq échecs. Vérifiez le statut `SENT` dans le journal avant de considérer le mail comme envoyé.

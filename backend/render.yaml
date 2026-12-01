@@ -19,3 +19,11 @@ services:
         value: 7d
       - key: CORS_ORIGIN
         sync: false
+      - key: EMAIL_PROVIDER
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      - key: EMAIL_REPORT_BCC
+        sync: false
