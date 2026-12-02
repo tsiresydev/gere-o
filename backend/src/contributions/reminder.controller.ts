@@ -1,4 +1,4 @@
-import { Controller, Headers, Logger, Post, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { Controller, Headers, Logger, Post, Query, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { timingSafeEqual } from 'crypto';
 import { Public } from '../common/decorators/public.decorator';
@@ -12,9 +12,9 @@ export class ReminderController {
 
   @Public()
   @Post('contribution-reminders')
-  run(@Headers('authorization') authorization?: string) {
+  run(@Headers('authorization') authorization?: string, @Query('force') force?: string) {
     this.authenticate(authorization);
-    return this.reminders.run();
+    return this.reminders.run(new Date(), { force: force === 'true' });
   }
 
   @Public()

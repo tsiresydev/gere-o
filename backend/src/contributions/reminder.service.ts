@@ -46,7 +46,7 @@ export class ContributionReminderService {
     private readonly config: ConfigService,
   ) {}
 
-  async run(now = new Date()): Promise<{ eligible: number; sent: number; skipped: string | null }> {
+  async run(now = new Date(), options: { force?: boolean } = {}): Promise<{ eligible: number; sent: number; skipped: string | null }> {
     const local = madagascarDate(now);
     const year = local.getUTCFullYear();
     const month = local.getUTCMonth() + 1;
@@ -57,7 +57,7 @@ export class ContributionReminderService {
         throw new ServiceUnavailableException('Date invalide dans REMINDER_EXTRA_HOLIDAYS');
       }
     }
-    if (local.getUTCDate() !== firstWorkingDay(year, month, extra) || local.getUTCHours() < 8) {
+    if (!options.force && (local.getUTCDate() !== firstWorkingDay(year, month, extra) || local.getUTCHours() < 8)) {
       return { eligible: 0, sent: 0, skipped: 'Hors du premier jour ouvrable après 8 h à Madagascar' };
     }
 

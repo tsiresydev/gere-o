@@ -5,6 +5,12 @@ on:
     # 8 h, 8 h 20 et 8 h 45 à Madagascar (UTC+3).
     - cron: '0,20,45 5 1-10 * *'
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Forcer l'envoi hors premier jour ouvrable"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -16,8 +22,13 @@ jobs:
       - name: Déclencher les rappels
         env:
           REMINDER_TRIGGER_SECRET: ${{ secrets.REMINDER_TRIGGER_SECRET }}
+          FORCE: ${{ inputs.force == true && 'true' || 'false' }}
         run: |
           test -n "$REMINDER_TRIGGER_SECRET" || { echo "Secret REMINDER_TRIGGER_SECRET absent"; exit 1; }
+          URL="https://gere-o-backend.onrender.com/api/scheduled/contribution-reminders"
+          if [ "$FORCE" = "true" ]; then
+            URL="$URL?force=true"
+          fi
           curl --fail-with-body --silent --show-error --retry 3 --retry-delay 10 --max-time 180 \
             -X POST -H "Authorization: Bearer $REMINDER_TRIGGER_SECRET" \
-            https://gere-o-backend.onrender.com/api/scheduled/contribution-reminders
+            "$URL"
