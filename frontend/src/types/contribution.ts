@@ -105,7 +105,8 @@ export interface NotificationLog {
     | 'DEPENSE_ENREGISTREE'
     | 'RAPPEL_COTISATION'
     | 'RAPPEL_ANNIVERSAIRE_MENSUEL'
-    | 'RAPPEL_ANNIVERSAIRE_SEMAINE';
+    | 'RAPPEL_ANNIVERSAIRE_SEMAINE'
+    | 'RAPPEL_ANNIVERSAIRE_JOUR';
   referenceId: string;
   recipients: { to: string[]; cc: string[] };
   subject: string;

@@ -205,6 +205,51 @@ describe('Rappels d’anniversaire', () => {
     expect(() => unconfigured.run()).toThrow();
   });
 
+  it('envoie les souhaits le jour même, le fêté en destinataire principal', async () => {
+    const { service, stored } = buildService([samuel, nico, mahefa]);
+
+    // 6 décembre 2026 (dimanche) : anniversaire de Samuel — envoi le jour même.
+    const result = await service.run(new Date('2026-12-06T07:00:00Z'));
+    expect(result.jourJ).toEqual({ eligible: 1, sent: 1 });
+    expect(result.monthly.sent).toBe(0);
+    expect(result.weekly).toEqual({ eligible: 0, sent: 0 });
+    expect(stored.size).toBe(1);
+
+    const log = [...stored.values()][0];
+    expect(log.idempotencyKey).toBe(`anniversaire-jour:${samuel._id}:2026`);
+    expect(log.eventType).toBe('RAPPEL_ANNIVERSAIRE_JOUR');
+    expect(log.subject).toBe('Joyeux anniversaire Samuel !');
+    expect(log.html).toContain('joyeux anniversaire');
+    expect(log.html).toContain('goûter');
+    // Le membre fêté en « À », tous les autres en copie cachée.
+    expect(log.recipients).toEqual({
+      to: ['samuel@example.test'],
+      cc: [],
+      bcc: ['nico@example.test', 'mahefa@example.test'],
+    });
+
+    // Deuxième passage dans la journée : pas de doublon.
+    const again = await service.run(new Date('2026-12-06T07:45:00Z'));
+    expect(again.jourJ).toEqual({ eligible: 1, sent: 0 });
+    expect(stored.size).toBe(1);
+  });
+
+  it('fête le 29 février le 28 les années non bissextiles', async () => {
+    const bornLeapDay = {
+      _id: new Types.ObjectId(),
+      name: 'Bisa',
+      email: 'bisa@example.test',
+      status: 'ACTIVE',
+      birthDay: 29,
+      birthMonth: 2,
+    };
+    const { service, stored } = buildService([bornLeapDay]);
+
+    const result = await service.run(new Date('2027-02-28T07:00:00Z'));
+    expect(result.jourJ).toEqual({ eligible: 1, sent: 1 });
+    expect([...stored.keys()][0]).toBe(`anniversaire-jour:${bornLeapDay._id}:2027`);
+  });
+
   it('reste cohérent avec le premier jour ouvrable des cotisations', () => {
     expect(firstWorkingDay(2026, 12)).toBe(1);
     expect(firstWorkingDay(2027, 1)).toBe(4);

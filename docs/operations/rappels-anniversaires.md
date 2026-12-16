@@ -8,6 +8,7 @@ Deux rappels automatiques par e-mail pour la caisse commune, basés sur les **me
 |---|---|---|
 | Mensuel | 1ᵉʳ jour ouvrable du mois, 10 h Madagascar (si non ouvrable → jour ouvrable suivant pour le J-7) | Récapitulatif de tous les anniversaires du mois |
 | J-7 | « Anniversaire − 7 jours », reporté au **premier jour ouvrable suivant** si le jour tombe week-end ou jour férié, 10 h Madagascar | Annonce d’un anniversaire dans une semaine |
+| Jour J | Le jour même de l’anniversaire (même week-end ou jour férié), 10 h Madagascar | « Joyeux anniversaire » + rappel de ne pas oublier le goûter |
 
 - **Destinataires** : le ou les membres **fêtés** (anniversaire concerné) en destinataire « À », tous les autres membres **actifs** en **copie cachée (BCC)** — un seul envoi par événement.
 - **Aucun anniversaire dans le mois → aucun mail** (le récapitulatif n’est pas envoyé).
@@ -30,17 +31,18 @@ curl -X POST \
   "https://gere-o-backend.onrender.com/api/scheduled/birthday-reminders?force=true"
 ```
 
-- Réponse type : `{ "monthly": { "eligible": 2, "sent": 1 }, "weekly": { "eligible": 0, "sent": 0 }, "skipped": null }`
+- Réponse type : `{ "monthly": { "eligible": 2, "sent": 1 }, "weekly": { "eligible": 0, "sent": 0 }, "jourJ": { "eligible": 1, "sent": 1 }, "skipped": null }`
 - Sans secret valide : `503` (secret absent) ou `401` (mauvais secret).
-- `force=true` : ignore le contrôle de jour/heure pour le récapitulatif mensuel et les relances J-7 du jour.
+- `force=true` : ignore le contrôle de jour/heure pour le récapitulatif mensuel, les relances J-7 du jour et les souhaits jour J du jour.
 
 ## Idempotence et journal
 
 - Clés uniques dans `notification_logs` :
   - `anniversaire-mensuel:AAAA-MM`
   - `anniversaire-semaine:<idMembre>:AAAA`
+  - `anniversaire-jour:<idMembre>:AAAA`
 - Statuts `PENDING → SENT` (ou `FAILED`), retries automatiques au passage suivant du cron et par le processeur de notifications ; jamais de doublon d’envoi.
-- Journal visible dans **Caisse commune → Journal des notifications** (libellés « Anniversaires du mois » et « Anniversaire (J-7) »).
+- Journal visible dans **Caisse commune → Journal des notifications** (libellés « Anniversaires du mois », « Anniversaire (J-7) » et « Anniversaire (jour J) »).
 
 ## Anniversaires des membres
 

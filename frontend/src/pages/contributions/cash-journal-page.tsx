@@ -19,6 +19,7 @@ const EVENT_LABELS: Record<string, string> = {
   RAPPEL_COTISATION: 'Rappel de cotisation',
   RAPPEL_ANNIVERSAIRE_MENSUEL: 'Anniversaires du mois',
   RAPPEL_ANNIVERSAIRE_SEMAINE: 'Anniversaire (J-7)',
+  RAPPEL_ANNIVERSAIRE_JOUR: 'Anniversaire (jour J)',
 };
 
 export function CashJournalPage() {

@@ -36,6 +36,7 @@ const DAY_MS = 86_400_000;
 export interface BirthdayRunResult {
   monthly: { eligible: number; sent: number };
   weekly: { eligible: number; sent: number };
+  jourJ: { eligible: number; sent: number };
   skipped: string | null;
 }
 
@@ -86,7 +87,8 @@ export class BirthdayReminderService {
   /**
    * Envoie les rappels d'anniversaire de la caisse :
    * - mensuel : le premier jour ouvrable du mois à partir de 10 h (Madagascar), récapitulatif du mois ;
-   * - hebdomadaire : le jour ouvrable correspondant à « anniversaire − 7 jours », pour chaque membre.
+   * - hebdomadaire : le jour ouvrable correspondant à « anniversaire − 7 jours », pour chaque membre ;
+   * - jour J : le jour même de l'anniversaire (même week-end ou jour férié), souhaits + rappel du goûter.
    * Destinataires : le ou les membres fêtés en « À », tous les autres membres actifs en copie cachée.
    * Chaque envoi est idempotent (clé unique dans le journal) et relancé en cas d'échec.
    */
@@ -105,6 +107,7 @@ export class BirthdayReminderService {
     const result: BirthdayRunResult = {
       monthly: { eligible: 0, sent: 0 },
       weekly: { eligible: 0, sent: 0 },
+      jourJ: { eligible: 0, sent: 0 },
       skipped: null,
     };
     let failed = 0;
@@ -182,12 +185,40 @@ export class BirthdayReminderService {
       }
     }
 
+    // --- Rappel jour J : anniversaire aujourd'hui (envoi le jour même, même week-end ou jour férié) ---
+    if (hourOk || options.force) {
+      for (const member of birthdayMembers) {
+        // Anniversaire de cette année et de l'année suivante : couvre le passage d'années et le 29 février.
+        for (const birthdayYear of [year, year + 1]) {
+          const birthday = birthdayDateInYear(birthdayYear, member.birthMonth, member.birthDay);
+          if (birthday.toISOString().slice(0, 10) !== today) continue;
+
+          result.jourJ.eligible += 1;
+          const key = `anniversaire-jour:${String(member._id)}:${birthdayYear}`;
+          const subject = `Joyeux anniversaire ${member.name} !`;
+          const html = this.buildDayHtml(member);
+          // Destinataire principal : le membre fêté ; tous les autres en copie cachée.
+          const celebrated = member.email.trim().toLowerCase();
+          const outcome = await this.deliver(
+            key,
+            NotificationEvent.RAPPEL_ANNIVERSAIRE_JOUR,
+            subject,
+            html,
+            [celebrated],
+            recipients.filter((email) => email !== celebrated),
+          );
+          if (outcome.sent) result.jourJ.sent += 1;
+          else if (!outcome.skipped || outcome.skipped === 'Nombre maximum de tentatives atteint') failed += 1;
+        }
+      }
+    }
+
     if (failed > 0) {
       throw new ServiceUnavailableException(
         `${failed} rappel(s) d'anniversaire non envoyé(s) ; consulter le journal des notifications`,
       );
     }
-    if (!result.monthly.eligible && !result.weekly.eligible) {
+    if (!result.monthly.eligible && !result.weekly.eligible && !result.jourJ.eligible) {
       result.skipped = 'Hors créneau de rappel d’anniversaire';
     }
     return result;
@@ -269,6 +300,14 @@ export class BirthdayReminderService {
     return `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#0f172a"><p>Bonjour à toutes et à tous,</p><p>L’anniversaire de <strong>${escapeHtml(
       member.name,
     )}</strong> aura lieu le <strong>${this.formatBirthdayLabel(birthday)}</strong>, ${phrase}.</p><p>N’hésitez pas à lui souhaiter un joyeux anniversaire !</p><p>Cordialement,<br>Équipe de gestion de la caisse commune.</p></div>`;
+  }
+
+  private buildDayHtml(member: MemberWithBirthday): string {
+    return `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#0f172a"><p>Bonjour à toutes et à tous,</p><p>Aujourd’hui, nous fêtons l’anniversaire de <strong>${escapeHtml(
+      member.name,
+    )}</strong> — <strong>joyeux anniversaire !</strong> 🎂</p><p>${escapeHtml(
+      member.name,
+    )}, n’oublie pas le goûter pour célébrer avec toute l’équipe !</p><p>Cordialement,<br>Équipe de gestion de la caisse commune.</p></div>`;
   }
 
   private formatBirthdayLabel(date: Date): string {
