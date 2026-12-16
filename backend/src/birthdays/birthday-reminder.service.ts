@@ -87,7 +87,7 @@ export class BirthdayReminderService {
    * Envoie les rappels d'anniversaire de la caisse :
    * - mensuel : le premier jour ouvrable du mois à partir de 10 h (Madagascar), récapitulatif du mois ;
    * - hebdomadaire : le jour ouvrable correspondant à « anniversaire − 7 jours », pour chaque membre.
-   * Destinataires : tous les membres actifs (un seul envoi, en copie cachée).
+   * Destinataires : le ou les membres fêtés en « À », tous les autres membres actifs en copie cachée.
    * Chaque envoi est idempotent (clé unique dans le journal) et relancé en cas d'échec.
    */
   async run(now = new Date(), options: { force?: boolean } = {}): Promise<BirthdayRunResult> {
@@ -133,12 +133,17 @@ export class BirthdayReminderService {
       const key = `anniversaire-mensuel:${year}-${String(month).padStart(2, '0')}`;
       const subject = `Anniversaires de ${FRENCH_MONTHS[month - 1]} ${year}`;
       const html = this.buildMonthlyHtml(monthBirthdays, year, month);
+      // Destinataires principaux : les membres fêtés ce mois-ci ; tous les autres en copie cachée.
+      const celebrated = [
+        ...new Set(monthBirthdays.map((member) => member.email.trim().toLowerCase())),
+      ];
       const outcome = await this.deliver(
         key,
         NotificationEvent.RAPPEL_ANNIVERSAIRE_MENSUEL,
         subject,
         html,
-        recipients,
+        celebrated,
+        recipients.filter((email) => !celebrated.includes(email)),
       );
       if (outcome.sent) result.monthly.sent = 1;
       else if (!outcome.skipped || outcome.skipped === 'Nombre maximum de tentatives atteint') failed += 1;
@@ -161,12 +166,15 @@ export class BirthdayReminderService {
           const key = `anniversaire-semaine:${String(member._id)}:${birthdayYear}`;
           const subject = `Anniversaire de ${member.name} — ${this.formatBirthdayLabel(birthday)}`;
           const html = this.buildWeeklyHtml(member, birthday, local);
+          // Destinataire principal : le membre fêté ; tous les autres en copie cachée.
+          const celebrated = member.email.trim().toLowerCase();
           const outcome = await this.deliver(
             key,
             NotificationEvent.RAPPEL_ANNIVERSAIRE_SEMAINE,
             subject,
             html,
-            recipients,
+            [celebrated],
+            recipients.filter((email) => email !== celebrated),
           );
           if (outcome.sent) result.weekly.sent += 1;
           else if (!outcome.skipped || outcome.skipped === 'Nombre maximum de tentatives atteint') failed += 1;
@@ -191,11 +199,11 @@ export class BirthdayReminderService {
     eventType: NotificationEvent,
     subject: string,
     html: string,
-    recipients: string[],
+    to: string[],
+    bcc: string[],
   ): Promise<{ sent: boolean; skipped?: string }> {
-    // Premier destinataire en « À », tous les autres en copie cachée : aucune adresse exposée entre participants.
-    const [primary, ...hidden] = recipients;
-    const recipientValue = { to: [primary], cc: [], bcc: hidden };
+    // Le ou les membres fêtés en « À », tous les autres en copie cachée : aucune adresse exposée entre participants.
+    const recipientValue = { to, cc: [], bcc };
 
     try {
       await this.logs

@@ -119,11 +119,11 @@ describe('Rappels d’anniversaire', () => {
     expect(log.html).toContain('<strong>6 Décembre</strong> — Samuel');
     expect(log.html).toContain('<strong>16 Décembre</strong> — Nico');
     expect(log.html).not.toContain('5 Janvier');
-    // Premier destinataire en « À », les autres en copie cachée.
+    // Les membres fêtés en « À », le reste en copie cachée.
     expect(log.recipients).toEqual({
-      to: ['samuel@example.test'],
+      to: ['samuel@example.test', 'nico@example.test'],
       cc: [],
-      bcc: ['nico@example.test', 'mahefa@example.test'],
+      bcc: ['mahefa@example.test'],
     });
 
     // Deuxième passage dans la même fenêtre : la même notification, pas de doublon.
@@ -147,6 +147,12 @@ describe('Rappels d’anniversaire', () => {
     expect(log.eventType).toBe('RAPPEL_ANNIVERSAIRE_SEMAINE');
     expect(log.subject).toBe('Anniversaire de Samuel — 6 décembre');
     expect(log.html).toContain('dans 6 jours');
+    // Le membre fêté en « À », tous les autres en copie cachée.
+    expect(log.recipients).toEqual({
+      to: ['samuel@example.test'],
+      cc: [],
+      bcc: ['nico@example.test', 'mahefa@example.test'],
+    });
   });
 
   it('fonctionne au passage d’anniversaire entre deux années', async () => {

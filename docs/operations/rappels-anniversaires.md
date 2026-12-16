@@ -9,7 +9,7 @@ Deux rappels automatiques par e-mail pour la caisse commune, basés sur les **me
 | Mensuel | 1ᵉʳ jour ouvrable du mois, 10 h Madagascar (si non ouvrable → jour ouvrable suivant pour le J-7) | Récapitulatif de tous les anniversaires du mois |
 | J-7 | « Anniversaire − 7 jours », reporté au **premier jour ouvrable suivant** si le jour tombe week-end ou jour férié, 10 h Madagascar | Annonce d’un anniversaire dans une semaine |
 
-- **Destinataires** : tous les membres **actifs** de la caisse — un seul envoi, premier destinataire en « À », tous les autres en **copie cachée (BCC)**.
+- **Destinataires** : le ou les membres **fêtés** (anniversaire concerné) en destinataire « À », tous les autres membres **actifs** en **copie cachée (BCC)** — un seul envoi par événement.
 - **Aucun anniversaire dans le mois → aucun mail** (le récapitulatif n’est pas envoyé).
 - Cas particuliers : 29 février → célébré le **28 février** les années non bissextiles ; anniversaire entre le 1ᵉʳ et le 7 → J-7 dans le mois précédent.
 - Sans année : seul le jour + mois sont stockés (`birthDay`, `birthMonth` sur `contribution_members`).
