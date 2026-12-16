@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AuthModule } from './auth/auth.module';
+import { BirthdaysModule } from './birthdays/birthdays.module';
 import { CalendarModule } from './calendar/calendar.module';
 import { ContributionsModule } from './contributions/contributions.module';
 import { DashboardModule } from './dashboard/dashboard.module';
@@ -31,6 +32,7 @@ import configuration from './config/configuration';
     CalendarModule,
     EmailModule,
     ContributionsModule,
+    BirthdaysModule,
   ],
 })
 export class AppModule {}

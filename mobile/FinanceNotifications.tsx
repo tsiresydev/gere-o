@@ -6,7 +6,7 @@ import { api, ApiError } from './api';
 type Log = { id?: string; _id?: string; eventType: string; subject: string; status: string; attempts: number; errorMessage?: string; createdAt?: string; recipients?: { to?: string[]; cc?: string[] } };
 type Page = { items: Log[]; total: number; page: number; totalPages: number };
 const statuses: Record<string, string> = { PENDING: 'En attente', PROCESSING: 'En cours', SENT: 'Envoyée', FAILED: 'Échec' };
-const events: Record<string, string> = { CONTRIBUTION_DECLAREE: 'Cotisation', DEPENSE_ENREGISTREE: 'Dépense', RAPPEL_COTISATION: 'Rappel de cotisation' };
+const events: Record<string, string> = { CONTRIBUTION_DECLAREE: 'Cotisation', DEPENSE_ENREGISTREE: 'Dépense', RAPPEL_COTISATION: 'Rappel de cotisation', RAPPEL_ANNIVERSAIRE_MENSUEL: 'Anniversaires du mois', RAPPEL_ANNIVERSAIRE_SEMAINE: 'Anniversaire (J-7)' };
 
 export function FinanceNotifications({ token, onBack }: { token: string; onBack: () => void }) {
   const [page, setPage] = useState(1); const [data, setData] = useState<Page | null>(null); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [revision, setRevision] = useState(0); const [busy, setBusy] = useState(false); const operation = useRef(false);

@@ -41,6 +41,8 @@ export const contributionsService = {
     name: string;
     email: string;
     canValidate?: boolean;
+    birthDay?: number;
+    birthMonth?: number;
   }): Promise<MemberRow> {
     return api<MemberRow>('/contributions/members', {
       method: 'POST',
@@ -50,7 +52,14 @@ export const contributionsService = {
 
   updateMember(
     id: string,
-    input: { name?: string; email?: string; status?: 'ACTIVE' | 'INACTIVE'; canValidate?: boolean },
+    input: {
+      name?: string;
+      email?: string;
+      status?: 'ACTIVE' | 'INACTIVE';
+      canValidate?: boolean;
+      birthDay?: number;
+      birthMonth?: number;
+    },
   ): Promise<MemberRow> {
     return api<MemberRow>(`/contributions/members/${id}`, {
       method: 'PATCH',

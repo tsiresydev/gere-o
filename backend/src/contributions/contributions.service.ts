@@ -74,6 +74,8 @@ export interface MemberRow {
   email: string;
   status: ContributionMemberStatus;
   canValidate: boolean;
+  birthDay?: number;
+  birthMonth?: number;
   joinedAt: string;
   deactivatedAt?: string;
   validatedMonths: number;
@@ -336,6 +338,8 @@ export class ContributionsService {
         email: member.email,
         status: member.status,
         canValidate: member.canValidate,
+        birthDay: member.birthDay,
+        birthMonth: member.birthMonth,
         joinedAt: isoDate(member.joinedAt) ?? '',
         deactivatedAt: isoDate(member.deactivatedAt),
         validatedMonths: memberContributions.filter(
@@ -349,6 +353,24 @@ export class ContributionsService {
     });
   }
 
+  /** Valide et normalise l'anniversaire (jour + mois, sans année). Février accepte le 29. */
+  private birthdayFields(
+    birthDay?: number,
+    birthMonth?: number,
+  ): { birthDay?: number; birthMonth?: number } {
+    if (birthDay === undefined && birthMonth === undefined) return {};
+    if (birthDay === undefined || birthMonth === undefined) {
+      throw new BadRequestException(
+        'Le jour et le mois de naissance doivent être renseignés ensemble',
+      );
+    }
+    const daysInMonth = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    if (birthDay > daysInMonth[birthMonth - 1]) {
+      throw new BadRequestException(`Le mois ${birthMonth} n'a pas de jour ${birthDay}`);
+    }
+    return { birthDay, birthMonth };
+  }
+
   async createMember(dto: CreateContributionMemberDto): Promise<MemberRow> {
     try {
       const member = await this.memberModel.create({
@@ -356,6 +378,7 @@ export class ContributionsService {
         email: dto.email.toLowerCase(),
         status: ContributionMemberStatus.ACTIVE,
         canValidate: dto.canValidate ?? false,
+        ...this.birthdayFields(dto.birthDay, dto.birthMonth),
         joinedAt: new Date(),
       });
       const rows = await this.listMembers();
@@ -390,6 +413,15 @@ export class ContributionsService {
     }
     if (dto.status) set.status = dto.status;
     if (dto.canValidate !== undefined) set.canValidate = dto.canValidate;
+    if (dto.birthDay !== undefined || dto.birthMonth !== undefined) {
+      Object.assign(
+        set,
+        this.birthdayFields(
+          dto.birthDay ?? existing.birthDay,
+          dto.birthMonth ?? existing.birthMonth,
+        ),
+      );
+    }
     if (dto.status === ContributionMemberStatus.INACTIVE) {
       set.deactivatedAt = new Date();
     }

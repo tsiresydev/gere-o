@@ -6,3 +6,6 @@ coverage/
 *.local
 *.log
 .DS_Store
+
+# Données personnelles importées une fois (anniversaires) — ne jamais versionner
+birth.txt

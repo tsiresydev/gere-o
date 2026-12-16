@@ -20,6 +20,7 @@ export async function api<T>(path: string, token?: string | null, options: Reque
 }
 
 export type User = { id: string; firstName: string; lastName: string; email: string; role: string };
+export type BirthdayMonth = { year: number; month: number; monthLabel: string; items: { id: string; name: string; day: number; isToday: boolean }[] };
 export type Dashboard = { today: { workedMinutes: number; expectedMinutes: number; recorded: boolean }; week: { workedMinutes: number; expectedMinutes: number; balanceMinutes: number; recordedDays: number }; leaves: { availableDays: number; pendingDays: number }; trends: { daily: { date: string; workedMinutes: number }[] } };
 export type WorkDay = { id: string; date: string; entryTime?: string; breakStart?: string; breakEnd?: string; exitTime?: string; workedMinutes: number; status?: 'INCOMPLETE' | 'COMPLETED' };
 export type Leave = { id: string; leaveType: string; reason: string; startDate: string; endDate: string; durationDays: number; status: string; validated: boolean; durationType?: string; startDurationType?: string; endDurationType?: string };

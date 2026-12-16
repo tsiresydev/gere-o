@@ -4,8 +4,10 @@ import { format } from 'date-fns';
 import { DateRange } from 'react-date-range';
 import type { Range, RangeKeyDict } from 'react-date-range';
 import { ApiError } from '../services/api';
+import { birthdaysService } from '../services/birthdays.service';
 import { dashboardService } from '../services/dashboard.service';
 import { workDaysService } from '../services/work-days.service';
+import type { BirthdayMonth } from '../types/birthday';
 import type { Dashboard } from '../types/dashboard';
 import type { WorkDay } from '../types/work-day';
 import {
@@ -240,6 +242,28 @@ export function DashboardPage() {
   }>({});
   const [range, setRange] = useState<Range>({ key: 'selection' });
   const [showCalendar, setShowCalendar] = useState(false);
+  const [birthdays, setBirthdays] = useState<BirthdayMonth | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    birthdaysService
+      .currentMonth()
+      .then((data) => {
+        if (!cancelled) {
+          setBirthdays(data);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setBirthdays(null);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -699,6 +723,34 @@ export function DashboardPage() {
           </p>
         </aside>
       </div>
+
+      {birthdays && (
+        <section className="card">
+          <div className="section-head">
+            <div>
+              <h2 className="section-head__title">Anniversaires du mois</h2>
+              <p className="section-head__subtitle">{birthdays.monthLabel}</p>
+            </div>
+            <span className="pill">
+              {birthdays.items.length} anniversaire
+              {birthdays.items.length > 1 ? 's' : ''}
+            </span>
+          </div>
+          {birthdays.items.length > 0 ? (
+            <ul className="user-list">
+              {birthdays.items.map((item) => (
+                <li key={item.id} className="user-list__item">
+                  <span className="user-list__name">{item.name}</span>
+                  <span className="user-list__email">Le {item.day}</span>
+                  {item.isToday && <span className="pill">Aujourd’hui</span>}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="empty-state">Aucun anniversaire ce mois-ci.</p>
+          )}
+        </section>
+      )}
 
       <section className="card table-card">
         <div className="section-head">

@@ -52,6 +52,10 @@ export interface MemberRow {
   email: string;
   status: ContributionMemberStatus;
   canValidate: boolean;
+  /** Jour de naissance (1-31), sans année. */
+  birthDay?: number;
+  /** Mois de naissance (1-12). */
+  birthMonth?: number;
   joinedAt: string;
   deactivatedAt?: string;
   validatedMonths: number;
@@ -96,7 +100,12 @@ export interface ExpenseCategory {
 export interface NotificationLog {
   id?: string;
   _id?: string;
-  eventType: 'CONTRIBUTION_DECLAREE' | 'DEPENSE_ENREGISTREE' | 'RAPPEL_COTISATION';
+  eventType:
+    | 'CONTRIBUTION_DECLAREE'
+    | 'DEPENSE_ENREGISTREE'
+    | 'RAPPEL_COTISATION'
+    | 'RAPPEL_ANNIVERSAIRE_MENSUEL'
+    | 'RAPPEL_ANNIVERSAIRE_SEMAINE';
   referenceId: string;
   recipients: { to: string[]; cc: string[] };
   subject: string;

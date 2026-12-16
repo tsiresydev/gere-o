@@ -29,6 +29,14 @@ export class ContributionMember {
   @Prop({ default: false })
   canValidate: boolean;
 
+  /** Jour de naissance (1-31), sans année — rappels d'anniversaire de la caisse. */
+  @Prop({ min: 1, max: 31 })
+  birthDay?: number;
+
+  /** Mois de naissance (1-12). */
+  @Prop({ min: 1, max: 12 })
+  birthMonth?: number;
+
   @Prop({ default: Date.now })
   joinedAt: Date;
 

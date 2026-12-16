@@ -6,6 +6,8 @@ import { NotificationStatus } from '../../common/enums/notification-status.enum'
 export interface NotificationRecipients {
   to: string[];
   cc: string[];
+  /** Copie cachée : utilisée pour diffuser sans exposer les adresses entre destinataires. */
+  bcc?: string[];
 }
 
 export type NotificationLogDocument = HydratedDocument<NotificationLog>;

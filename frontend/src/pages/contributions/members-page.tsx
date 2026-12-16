@@ -17,6 +17,8 @@ export function MembersPage() {
   const [statusTarget, setStatusTarget] = useState<MemberRow | null>(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [birthDay, setBirthDay] = useState('');
+  const [birthMonth, setBirthMonth] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -32,16 +34,36 @@ export function MembersPage() {
 
   const create = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
+    const day = birthDay.trim() === '' ? undefined : Number(birthDay);
+    const month = birthMonth.trim() === '' ? undefined : Number(birthMonth);
+    if ((day === undefined) !== (month === undefined)) {
+      notify({ type: 'error', text: 'Renseignez le jour et le mois de naissance ensemble.' });
+      return;
+    }
+    if (day !== undefined && month !== undefined) {
+      const daysInMonth = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+      if (!Number.isInteger(day) || day < 1 || day > 31 || !Number.isInteger(month) || month < 1 || month > 12) {
+        notify({ type: 'error', text: 'Date de naissance invalide (jour 1-31, mois 1-12).' });
+        return;
+      }
+      if (day > daysInMonth[month - 1]) {
+        notify({ type: 'error', text: `Le mois choisi n’a pas de jour ${day}.` });
+        return;
+      }
+    }
     setBusy(true);
     try {
+      const birthday = day !== undefined && month !== undefined ? { birthDay: day, birthMonth: month } : {};
       if (editing) {
-        await contributionsService.updateMember(editing.id, { name, email });
+        await contributionsService.updateMember(editing.id, { name, email, ...birthday });
       } else {
-        await contributionsService.createMember({ name, email });
+        await contributionsService.createMember({ name, email, ...birthday });
       }
       setMembers(await contributionsService.members());
       setName('');
       setEmail('');
+      setBirthDay('');
+      setBirthMonth('');
       setOpen(false);
       notify({ type: 'success', text: editing ? 'Membre modifié.' : 'Membre ajouté à la caisse.' });
       setEditing(null);
@@ -77,7 +99,7 @@ export function MembersPage() {
           <h1>Membres participants</h1>
           <p className="page-header__subtitle">Cotisation de 5 000 Ar par membre et par mois depuis janvier 2026.</p>
         </div>
-        {isValidator && <button type="button" className="button button--primary" onClick={() => { setEditing(null); setName(''); setEmail(''); setOpen(true); }}>Ajouter un membre</button>}
+        {isValidator && <button type="button" className="button button--primary" onClick={() => { setEditing(null); setName(''); setEmail(''); setBirthDay(''); setBirthMonth(''); setOpen(true); }}>Ajouter un membre</button>}
       </header>
 
       <section className="card table-card">
@@ -85,16 +107,17 @@ export function MembersPage() {
         {loading ? <p className="finance-empty-inline">Chargement…</p> : displayMembers.length === 0 ? <EmptyFinance title="Aucun membre" /> : (
           <div className="table-wrap">
             <table className="data-table finance-table">
-              <thead><tr><th>Nom</th><th>Email</th><th>Statut</th><th>Mois validés</th><th>En retard</th>{isValidator && <th>Actions</th>}</tr></thead>
+              <thead><tr><th>Nom</th><th>Email</th><th>Anniversaire</th><th>Statut</th><th>Mois validés</th><th>En retard</th>{isValidator && <th>Actions</th>}</tr></thead>
               <tbody>
                 {displayMembers.map((row) => (
                   <tr key={row.id}>
                     <td><strong>{row.name}</strong><br /><span className="card__note">Depuis {row.joinedAt}</span></td>
                     <td>{row.email}</td>
+                    <td>{row.birthDay && row.birthMonth ? `${row.birthDay}/${row.birthMonth}` : <span className="card__note">—</span>}</td>
                     <td><span className={`finance-status ${row.status === 'ACTIVE' ? 'finance-status--valide' : 'finance-status--refuse'}`}>{row.status === 'ACTIVE' ? 'Actif' : 'Désactivé'}</span></td>
                     <td className="data-table__value">{row.validatedMonths}</td>
                     <td className={row.lateMonths > 0 ? 'is-negative' : ''}>{row.lateMonths}</td>
-                    {isValidator && <td><div className="finance-actions"><button type="button" className="button button--ghost button--small" onClick={() => { setEditing(row); setName(row.name); setEmail(row.email); setOpen(true); }} aria-label={`Modifier ${row.name}`}>Modifier</button><button type="button" className="button button--ghost button--small" onClick={() => setStatusTarget(row)} aria-label={`${row.status === 'ACTIVE' ? 'Désactiver' : 'Réactiver'} ${row.name}`}>{row.status === 'ACTIVE' ? 'Désactiver' : 'Réactiver'}</button></div></td>}
+                    {isValidator && <td><div className="finance-actions"><button type="button" className="button button--ghost button--small" onClick={() => { setEditing(row); setName(row.name); setEmail(row.email); setBirthDay(row.birthDay ? String(row.birthDay) : ''); setBirthMonth(row.birthMonth ? String(row.birthMonth) : ''); setOpen(true); }} aria-label={`Modifier ${row.name}`}>Modifier</button><button type="button" className="button button--ghost button--small" onClick={() => setStatusTarget(row)} aria-label={`${row.status === 'ACTIVE' ? 'Désactiver' : 'Réactiver'} ${row.name}`}>{row.status === 'ACTIVE' ? 'Désactiver' : 'Réactiver'}</button></div></td>}
                   </tr>
                 ))}
               </tbody>
@@ -110,6 +133,11 @@ export function MembersPage() {
             <div className="modal__body finance-form">
               <label className="field"><span className="field__label">Nom</span><input className="input" required minLength={2} value={name} onChange={(event) => setName(event.target.value)} /></label>
               <label className="field"><span className="field__label">Email</span><input className="input" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+              <div className="field-row">
+                <label className="field"><span className="field__label">Jour de naissance</span><input className="input" type="number" min={1} max={31} placeholder="1-31" value={birthDay} onChange={(event) => setBirthDay(event.target.value)} /></label>
+                <label className="field"><span className="field__label">Mois de naissance</span><input className="input" type="number" min={1} max={12} placeholder="1-12" value={birthMonth} onChange={(event) => setBirthMonth(event.target.value)} /></label>
+              </div>
+              <p className="modal__hint">Sans année : sert uniquement aux rappels d’anniversaire de la caisse. Renseignez les deux champs ou laissez vide.</p>
               <p className="modal__hint">Aucun compte Gere-o n’est créé automatiquement. Si l’adresse change, le lien avec l’ancien compte est retiré.</p>
             </div>
             <div className="modal__footer"><button type="button" className="button button--ghost" onClick={() => setOpen(false)}>Annuler</button><button type="submit" className="button button--primary" disabled={busy}>{busy ? 'Enregistrement…' : editing ? 'Enregistrer' : 'Ajouter'}</button></div>

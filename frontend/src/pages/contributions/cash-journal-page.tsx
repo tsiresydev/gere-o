@@ -13,6 +13,14 @@ const TYPE_LABELS: Record<string, string> = {
   CORRECTION: 'Correction comptable',
 };
 
+const EVENT_LABELS: Record<string, string> = {
+  CONTRIBUTION_DECLAREE: 'Validation de cotisation',
+  DEPENSE_ENREGISTREE: 'Dépense',
+  RAPPEL_COTISATION: 'Rappel de cotisation',
+  RAPPEL_ANNIVERSAIRE_MENSUEL: 'Anniversaires du mois',
+  RAPPEL_ANNIVERSAIRE_SEMAINE: 'Anniversaire (J-7)',
+};
+
 export function CashJournalPage() {
   const { isValidator } = useFinanceAccess();
   const { notice, notify, clear } = useToast();
@@ -171,7 +179,7 @@ export function CashJournalPage() {
                   const notificationId = log.id ?? log._id ?? '';
                   return <tr key={notificationId}>
                     <td>{log.createdAt?.slice(0, 10)}</td>
-                    <td>{log.eventType === 'CONTRIBUTION_DECLAREE' ? 'Validation de cotisation' : log.eventType === 'RAPPEL_COTISATION' ? 'Rappel de cotisation' : 'Dépense'}</td>
+                    <td>{EVENT_LABELS[log.eventType] ?? log.eventType}</td>
                     <td>{log.subject}</td>
                     <td>{log.attempts}</td>
                     <td><span className={`finance-status ${log.status === 'SENT' ? 'finance-status--valide' : log.status === 'FAILED' ? 'finance-status--refuse' : 'finance-status--attente'}`}>{log.status}</span></td>

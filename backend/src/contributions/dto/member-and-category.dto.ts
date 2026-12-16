@@ -7,6 +7,7 @@ import {
   IsMongoId,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
   Min,
   MinLength,
@@ -26,6 +27,20 @@ export class CreateContributionMemberDto {
   @IsOptional()
   @IsBoolean()
   canValidate?: boolean;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(31)
+  birthDay?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(12)
+  birthMonth?: number;
 }
 
 export class UpdateContributionMemberDto {
@@ -46,6 +61,20 @@ export class UpdateContributionMemberDto {
   @IsOptional()
   @IsBoolean()
   canValidate?: boolean;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(31)
+  birthDay?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(12)
+  birthMonth?: number;
 }
 
 export class CreateExpenseCategoryDto {

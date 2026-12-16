@@ -181,6 +181,10 @@ export class NotificationsService implements OnModuleInit {
           log.recipients.cc.length > 0
             ? log.recipients.cc.map((email) => ({ email }))
             : undefined,
+        bcc:
+          log.recipients.bcc && log.recipients.bcc.length > 0
+            ? log.recipients.bcc.map((email) => ({ email }))
+            : undefined,
         subject: log.subject,
         html: log.html,
       });

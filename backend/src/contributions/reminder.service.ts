@@ -1,40 +1,28 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
-import Holidays from 'date-holidays';
 import { Model } from 'mongoose';
 import { ContributionMemberStatus } from '../common/enums/contribution-member-status.enum';
 import { ContributionStatus } from '../common/enums/contribution-status.enum';
 import { NotificationEvent } from '../common/enums/notification-event.enum';
 import { NotificationStatus } from '../common/enums/notification-status.enum';
+import {
+  firstWorkingDay,
+  madagascarDate,
+  validateExtraHolidays,
+} from '../common/utils/madagascar-calendar';
 import { CONTRIBUTION_MONTHLY_AMOUNT, CONTRIBUTION_START_YEAR, FRENCH_MONTHS } from '../config/constants';
 import { Contribution, ContributionDocument } from './entities/contribution.schema';
 import { ContributionMember, ContributionMemberDocument } from './entities/contribution-member.schema';
 import { NotificationLog, NotificationLogDocument } from './entities/notification-log.schema';
 import { NotificationsService } from './notifications.service';
 
+// Réexportés pour les tests et le code existant qui importe ces utilitaires depuis ce module.
+export { firstWorkingDay, madagascarDate };
+
 const escapeHtml = (value: string): string => value.replace(/[&<>"']/g, (char) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[char] as string);
-
-/** Date locale de Madagascar (UTC+3), représentée en UTC pour les calculs calendaires. */
-export function madagascarDate(now: Date): Date {
-  return new Date(now.getTime() + 3 * 60 * 60 * 1000);
-}
-
-export function firstWorkingDay(year: number, month: number, extraHolidays: string[] = []): number {
-  const calendar = new Holidays('MG');
-  const holidays = new Set([
-    ...calendar.getHolidays(year).filter((holiday) => holiday.type === 'public').map((holiday) => holiday.date.slice(0, 10)),
-    ...extraHolidays,
-  ]);
-  for (let day = 1; day <= 31; day += 1) {
-    const date = new Date(Date.UTC(year, month - 1, day));
-    if (date.getUTCMonth() !== month - 1) break;
-    if (date.getUTCDay() !== 0 && date.getUTCDay() !== 6 && !holidays.has(date.toISOString().slice(0, 10))) return day;
-  }
-  throw new Error('Aucun jour ouvrable trouvé');
-}
 
 @Injectable()
 export class ContributionReminderService {
@@ -51,12 +39,7 @@ export class ContributionReminderService {
     const year = local.getUTCFullYear();
     const month = local.getUTCMonth() + 1;
     const extra = (this.config.get<string>('reminderExtraHolidays') ?? '').split(',').map((item) => item.trim()).filter(Boolean);
-    for (const day of extra) {
-      const date = new Date(`${day}T00:00:00.000Z`);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== day) {
-        throw new ServiceUnavailableException('Date invalide dans REMINDER_EXTRA_HOLIDAYS');
-      }
-    }
+    validateExtraHolidays(extra);
     if (!options.force && (local.getUTCDate() !== firstWorkingDay(year, month, extra) || local.getUTCHours() < 8)) {
       return { eligible: 0, sent: 0, skipped: 'Hors du premier jour ouvrable après 8 h à Madagascar' };
     }
